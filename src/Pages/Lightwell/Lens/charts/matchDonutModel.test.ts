@@ -107,16 +107,16 @@ describe('getInnerDonutData', () => {
   it('bookends the colored partial levels with transparent padding and matches the outer total', () => {
     const data = getInnerDonutData(makeReport({ percentages: [javaPct] }))!;
 
-    // [exact-pad, Same Patch, Same Minor, Same Major, Different Major, unmatched-pad].
+    // [exact-pad, Same patch, Same minor, Same major, None (different major), unmatched-pad].
     expect(data).toHaveLength(6);
     expect(data[0]).toEqual({ x: 'exact-pad', y: 1 });
     expect(data[5]).toEqual({ x: 'unmatched-pad', y: 1 });
     expect(data.map((d) => d.x)).toEqual([
       'exact-pad',
-      'Same Patch',
-      'Same Minor',
-      'Same Major',
-      'Different Major',
+      'Same patch',
+      'Same minor',
+      'Same major',
+      'None (different major)',
       'unmatched-pad',
     ]);
 
@@ -138,7 +138,7 @@ describe('getInnerDonutColorScale', () => {
 
 describe('getInnerDonutLabel', () => {
   it('labels colored wedges and suppresses the padding tooltip', () => {
-    expect(getInnerDonutLabel({ datum: { x: 'Same Minor', y: 2 } })).toBe('Same Minor: 2 packages');
+    expect(getInnerDonutLabel({ datum: { x: 'Same minor', y: 2 } })).toBe('Same minor: 2 packages');
     expect(getInnerDonutLabel({ datum: { x: 'exact-pad', y: 1 } })).toBeNull();
     expect(getInnerDonutLabel({ datum: { x: 'unmatched-pad', y: 1 } })).toBeNull();
   });

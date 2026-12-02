@@ -48,10 +48,10 @@ export type PartialLevelColorKey = keyof typeof PARTIAL_LEVEL_COLORS;
 // the donut inner ring, the Summary legend, and the ecosystem bar tooltip so the
 // names/order can't drift between them.
 export const PARTIAL_LEVEL_LABELS = {
-  patch: 'Same Patch',
-  minor: 'Same Minor',
-  major: 'Same Major',
-  none: 'Different Major',
+  patch: 'Same patch',
+  minor: 'Same minor',
+  major: 'Same major',
+  none: 'None (different major)',
 } as const;
 
 // Bar chart

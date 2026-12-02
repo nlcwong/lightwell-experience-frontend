@@ -189,9 +189,9 @@ describe('CoverageReport', () => {
   it('omits the partial-match breakdown legend when the report has no percentages', () => {
     renderCoverageReport();
     // No inner-legend row without percentages (these are legend-only labels).
-    expect(screen.queryByText('Same Patch')).not.toBeInTheDocument();
-    expect(screen.queryByText('Same Minor')).not.toBeInTheDocument();
-    expect(screen.queryByText('Same Major')).not.toBeInTheDocument();
+    expect(screen.queryByText('Same patch')).not.toBeInTheDocument();
+    expect(screen.queryByText('Same minor')).not.toBeInTheDocument();
+    expect(screen.queryByText('Same major')).not.toBeInTheDocument();
   });
 
   it('shows the partial-match breakdown legend when percentages are present', () => {
@@ -228,10 +228,12 @@ describe('CoverageReport', () => {
     renderCoverageReport();
 
     // Inner-legend card title + labels.
-    expect(screen.getByRole('heading', { level: 4, name: 'Version match' })).toBeInTheDocument();
-    expect(screen.getByText('Same Patch')).toBeInTheDocument();
-    expect(screen.getByText('Same Minor')).toBeInTheDocument();
-    expect(screen.getByText('Same Major')).toBeInTheDocument();
-    expect(screen.getByText('Different Major')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Partial match breakdown' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Same patch')).toBeInTheDocument();
+    expect(screen.getByText('Same minor')).toBeInTheDocument();
+    expect(screen.getByText('Same major')).toBeInTheDocument();
+    expect(screen.getByText('None (different major)')).toBeInTheDocument();
   });
 });

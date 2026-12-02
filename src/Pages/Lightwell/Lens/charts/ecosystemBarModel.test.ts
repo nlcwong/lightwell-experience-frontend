@@ -38,10 +38,10 @@ const makeReport = (percentages?: EcosystemCoveragePercentages[]): CompletedCove
 });
 
 describe('formatPartialBreakdown', () => {
-  it('lists Same Patch/Minor/Major, Different Major with count (pct%) in donut order', () => {
+  it('lists Same patch/Minor/Major, None (different major) with count (pct%) in donut order', () => {
     // Java total 5: patch/minor/none = 20% = 1 pkg each, major 0% = 0.
     expect(formatPartialBreakdown(javaPct, 5)).toBe(
-      'Same Patch: 1 (20%)\nSame Minor: 1 (20%)\nSame Major: 0 (0%)\nDifferent Major: 1 (20%)',
+      'Same patch: 1 (20%)\nSame minor: 1 (20%)\nSame major: 0 (0%)\nNone (different major): 1 (20%)',
     );
   });
 
@@ -60,7 +60,7 @@ describe('formatPartialBreakdown', () => {
         1000,
       ),
     ).toBe(
-      'Same Patch: 77 (7.7%)\nSame Minor: 46 (4.6%)\nSame Major: 16 (1.6%)\nDifferent Major: 31 (3.1%)',
+      'Same patch: 77 (7.7%)\nSame minor: 46 (4.6%)\nSame major: 16 (1.6%)\nNone (different major): 31 (3.1%)',
     );
   });
 });
@@ -70,7 +70,7 @@ describe('getEcosystemChartModel', () => {
     const model = getEcosystemChartModel(makeReport([javaPct]));
 
     expect(model.partialPackages[0].tooltipDetail).toBe(
-      'Same Patch: 1 (20%)\nSame Minor: 1 (20%)\nSame Major: 0 (0%)\nDifferent Major: 1 (20%)',
+      'Same patch: 1 (20%)\nSame minor: 1 (20%)\nSame major: 0 (0%)\nNone (different major): 1 (20%)',
     );
     expect(model.exactPackages[0].tooltipDetail).toBeUndefined();
     expect(model.unmatchedPackages[0].tooltipDetail).toBeUndefined();

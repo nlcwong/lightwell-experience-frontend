@@ -142,14 +142,14 @@ const CoverageReport = () => {
         key='partial'
         value={report.partial_matches}
         label='Partial match'
-        tooltip="Package name found in the catalog, but not the specific version you're running."
+        tooltip='Package name found in the catalog, but your specific version is not.'
         color='partial'
       />,
       <LwMetricsCount
         key='none'
         value={report.unmatched}
         label='No match'
-        tooltip='Package not found in the catalog or belongs to an unsupported ecosystem. No match packages are automatically logged for future consideration.'
+        tooltip='Package name is not found in the catalog, or belongs to an unsupported ecosystem. These packages are automatically logged for future catalog consideration.'
         color='none'
       />,
     ];
@@ -165,21 +165,22 @@ const CoverageReport = () => {
         label: PARTIAL_LEVEL_LABELS.patch,
         value: breakdown.patch,
         color: PARTIAL_LEVEL_COLORS.patch,
-        tooltip: 'Matches down to the patch version; only the 4th component differs.',
+        tooltip:
+          'Catalog version matches down to the patch version; only the 4th component differs.',
       },
       {
         key: 'minor',
         label: PARTIAL_LEVEL_LABELS.minor,
         value: breakdown.minor,
         color: PARTIAL_LEVEL_COLORS.minor,
-        tooltip: 'Matches the major and minor version; the patch differs.',
+        tooltip: 'Catalog version matches the major and minor version, but the patch differs.',
       },
       {
         key: 'major',
         label: PARTIAL_LEVEL_LABELS.major,
         value: breakdown.major,
         color: PARTIAL_LEVEL_COLORS.major,
-        tooltip: 'Only the major version agrees.',
+        tooltip: 'Catalog version matches only the major version.',
       },
       {
         key: 'none',
@@ -396,7 +397,7 @@ const CoverageReport = () => {
                 </Flex>
                 {partialLegendItems.length > 0 ? (
                   <Flex direction={{ default: 'column' }} gap={{ default: 'gapSm' }}>
-                    <LwTitle headingLevel='h4'>Version match</LwTitle>
+                    <LwTitle headingLevel='h4'>Partial match breakdown</LwTitle>
                     <LwMetricsCard>
                       <LwMetricsCountSlots>{partialLegendItems}</LwMetricsCountSlots>
                     </LwMetricsCard>
