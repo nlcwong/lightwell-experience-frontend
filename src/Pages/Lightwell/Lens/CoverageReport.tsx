@@ -65,6 +65,9 @@ import {
   getInnerDonutLabel,
   getMatchedPackagePercentage,
   getMatchDonutChartHeight,
+  getOuterDonutColorScale,
+  getOuterDonutData,
+  getOuterDonutLabel,
   getPartialBreakdownCounts,
 } from './charts/matchDonutModel';
 import {
@@ -126,6 +129,12 @@ const CoverageReport = () => {
   const donutData = useMemo(() => (report ? getDonutData(report) : []), [report]);
   const innerDonutData = useMemo(() => (report ? getInnerDonutData(report) : null), [report]);
   const innerDonutColorScale = useMemo(() => getInnerDonutColorScale(), []);
+  const outerDonutData = useMemo(() => (report ? getOuterDonutData(report) : null), [report]);
+  const outerDonutColorScale = useMemo(() => getOuterDonutColorScale(), []);
+  const outerDonutLabel = useMemo(
+    () => (report ? getOuterDonutLabel(report) : undefined),
+    [report],
+  );
   const stackModel = useMemo(() => (report ? getEcosystemChartModel(report) : null), [report]);
 
   const matchCountItems = useMemo(() => {
@@ -371,6 +380,10 @@ const CoverageReport = () => {
               innerColorScale={innerDonutColorScale}
               innerGetLabel={getInnerDonutLabel}
               innerAriaDesc='Partial match breakdown'
+              outerData={outerDonutData ?? undefined}
+              outerColorScale={outerDonutColorScale}
+              outerGetLabel={outerDonutLabel}
+              outerAriaDesc='Fixed CVE severity breakdown'
               containerRef={donutContainerRef}
             />
           </PageChromeSlot>

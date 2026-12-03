@@ -52,15 +52,24 @@ resize-observer call sites (ref on container).
 | `innerColorScale?`    | Inner-ring colors (use `'transparent'` for padding) |
 | `innerGetLabel?`      | Inner-ring tooltip label fn                         |
 | `innerAriaDesc?`      | Inner-ring a11y description                         |
+| `outerData?`          | Optional nested outer-ring slices (`{ x, y }[]`)    |
+| `outerColorScale?`    | Outer-ring colors (use `'transparent'` for padding) |
+| `outerGetLabel?`      | Outer-ring tooltip label fn                         |
+| `outerAriaDesc?`      | Outer-ring a11y description                         |
 | `containerRef?`       | Web measure host                                    |
 | `ariaDesc?`           | A11y                                                |
 
-**Nested ring:** when `innerData` is set, the unit renders a second concentric
-`ChartDonut` inside the main one (shared center/SVG, smaller radius with a gap), and moves
-the center `title`/`subTitle` to the inner ring. Both rings use `padAngle={0}` and the same
-`startAngle`/order so a caller can align inner segments under an outer slice by padding the
-inner series (transparent segments) to the same total. Kit stays generic — the caller owns
-the series, colors, and alignment padding.
+**Nested rings:** up to three concentric `ChartDonut`s share one center/SVG, ordered
+outside-in: `outerData`, `data`, `innerData`. Each is a band separated by `NESTED_RING_GAP` px,
+computed by `getBandRadii(…, ratios, index)` from the outermost in. Band thickness is per-ring:
+with an `outerData` ring present it is slim (`OUTER_RING_THICKNESS_RATIO`) and the main ring widens
+(`MAIN_RING_THICKNESS_RATIO_WITH_OUTER`), keeping the inner ring at its two-ring position; otherwise
+`RING_THICKNESS_RATIO`. With no `outerData` the main ring stays outermost so existing two-ring call
+sites are unchanged.
+The center `title`/`subTitle` live on the innermost present ring. Every ring uses `padAngle={0}`
+and the same `startAngle`/order, so a caller can align a ring's colored segments under one slice
+of the main ring by padding that ring's series (transparent segments, unique keys) to the same
+total. Kit stays generic — the caller owns series, colors, and alignment padding.
 
 ---
 

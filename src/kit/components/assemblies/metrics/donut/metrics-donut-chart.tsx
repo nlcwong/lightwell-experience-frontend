@@ -19,6 +19,11 @@ const DEFAULT_PADDING = { bottom: 10, left: 10, right: 10, top: 10 };
 const DEFAULT_TITLE_LINE_HEIGHT = 1.6;
 // PF draws a 9px band when innerRadius is omitted. This share of the outer radius is the ring.
 const RING_THICKNESS_RATIO = 0.14;
+// Slim band for the outermost ring when three rings are stacked, so it doesn't dominate.
+const OUTER_RING_THICKNESS_RATIO = 0.08;
+// Widened main ring when an outer ring sits above it; paired with OUTER_RING_THICKNESS_RATIO
+// so the main ring's inner edge (and thus the inner ring) lands where the 2-ring layout had it.
+const MAIN_RING_THICKNESS_RATIO_WITH_OUTER = 0.2;
 // Radial gap (px) between the outer ring's inner edge and the inner ring's outer edge.
 const NESTED_RING_GAP = 6;
 
@@ -32,11 +37,24 @@ const getOuterRadius = (
     height - (padding.top ?? 0) - (padding.bottom ?? 0),
   ) / 2;
 
-const getInnerRadius = (
+// Radii for the ring at `index`, counting in from the outermost (0 = outermost). `ratios`
+// gives each ring's band thickness (fraction of its own radius), outside-in; rings are
+// separated by NESTED_RING_GAP px. Index 0 returns the full disc, so a single/outermost
+// ring is unaffected.
+const getBandRadii = (
   width: number,
   height: number,
   padding: { bottom?: number; left?: number; right?: number; top?: number },
-): number => getOuterRadius(width, height, padding) * (1 - RING_THICKNESS_RATIO);
+  ratios: number[],
+  index: number,
+): { radius: number; innerRadius: number } => {
+  let radius = getOuterRadius(width, height, padding);
+  for (let i = 0; i < index; i += 1) {
+    radius = radius * (1 - ratios[i]) - NESTED_RING_GAP;
+  }
+  radius = Math.max(radius, 1);
+  return { radius, innerRadius: Math.max(radius * (1 - ratios[index]), 1) };
+};
 
 const DEFAULT_TITLE_STYLE: CSSProperties[] = [
   {
@@ -71,6 +89,11 @@ export type LwMetricsDonutChartProps = {
   innerColorScale?: string[];
   innerGetLabel?: (args: { datum: LwMetricsDonutDatum }) => string | null;
   innerAriaDesc?: string;
+  /** Optional ring nested *outside* the main one (a second drill-down aligned under an outer slice). */
+  outerData?: LwMetricsDonutDatum[];
+  outerColorScale?: string[];
+  outerGetLabel?: (args: { datum: LwMetricsDonutDatum }) => string | null;
+  outerAriaDesc?: string;
   containerRef?: Ref<HTMLDivElement>;
   padding?: { bottom?: number; left?: number; right?: number; top?: number };
   className?: string;
@@ -78,10 +101,10 @@ export type LwMetricsDonutChartProps = {
 
 /**
  * Kit **assembly** — PF `ChartDonut` harness for match / utilization metrics.
- * Call site owns series builders and resize measurement. When `innerData` is set,
- * a second concentric ring is nested inside the main one (shared center/SVG); the
- * center title/subtitle move to the inner ring and both rings use `padAngle={0}`
- * so a caller can align inner segments under an outer slice via transparent padding.
+ * Call site owns series builders and resize measurement. Up to three concentric rings
+ * share one center/SVG (outside-in: `outerData`, `data`, `innerData`); the center
+ * title/subtitle live on the innermost ring and every ring uses `padAngle={0}`, so a
+ * caller can align a ring's segments under an outer slice via transparent padding.
  */
 export function LwMetricsDonutChart({
   data,
@@ -97,23 +120,40 @@ export function LwMetricsDonutChart({
   innerColorScale,
   innerGetLabel,
   innerAriaDesc = 'Nested donut chart',
+  outerData,
+  outerColorScale,
+  outerGetLabel,
+  outerAriaDesc = 'Nested donut chart',
   containerRef,
   padding = DEFAULT_PADDING,
   className,
 }: LwMetricsDonutChartProps) {
   const hasInnerRing = innerData != null && innerData.length > 0;
+  const hasOuterRing = outerData != null && outerData.length > 0;
+  const nested = hasInnerRing || hasOuterRing;
 
-  const outerDonut = (
+  // Outside-in band thicknesses for the rings actually present: a slim outer (CVE) ring and a
+  // widened main ring when an outer ring is stacked, so the inner ring keeps its 2-ring position.
+  const ringRatios = [
+    ...(hasOuterRing ? [OUTER_RING_THICKNESS_RATIO] : []),
+    hasOuterRing ? MAIN_RING_THICKNESS_RATIO_WITH_OUTER : RING_THICKNESS_RATIO,
+    ...(hasInnerRing ? [RING_THICKNESS_RATIO] : []),
+  ];
+  const matchIndex = hasOuterRing ? 1 : 0;
+  const matchRadii = getBandRadii(width, height, padding, ringRatios, matchIndex);
+
+  const matchDonut = (
     <ChartDonut
+      key='match'
       ariaDesc={ariaDesc}
       constrainToVisibleArea
-      standalone={!hasInnerRing}
+      standalone={!nested}
       data={data}
       colorScale={colorScale}
       allowTooltip={allowTooltip}
       labels={allowTooltip && getLabel ? getLabel : undefined}
       padAngle={0}
-      // Center labels move to the inner ring when nested.
+      // Center labels move to the inner ring when one is present.
       title={hasInnerRing ? undefined : title}
       subTitle={hasInnerRing ? undefined : subTitle}
       titleComponent={
@@ -122,20 +162,41 @@ export function LwMetricsDonutChart({
       width={width}
       height={height}
       padding={padding}
-      innerRadius={getInnerRadius(width, height, padding)}
+      radius={matchRadii.radius}
+      innerRadius={matchRadii.innerRadius}
     />
   );
 
-  let chart = outerDonut;
+  let chart = matchDonut;
 
-  if (hasInnerRing) {
-    const innerOuterRadius = Math.max(getInnerRadius(width, height, padding) - NESTED_RING_GAP, 1);
-    const innerInnerRadius = innerOuterRadius * (1 - RING_THICKNESS_RATIO);
+  if (nested) {
+    const outerRadii = getBandRadii(width, height, padding, ringRatios, 0);
+    const innerRadii = getBandRadii(width, height, padding, ringRatios, matchIndex + 1);
 
-    chart = (
-      <ChartContainer width={width} height={height}>
-        {outerDonut}
+    // Outside-in: outer (CVE) ring, main match ring, inner (partial) ring.
+    const rings = [
+      hasOuterRing ? (
         <ChartDonut
+          key='outer'
+          ariaDesc={outerAriaDesc}
+          constrainToVisibleArea
+          standalone={false}
+          data={outerData}
+          colorScale={outerColorScale}
+          allowTooltip={allowTooltip}
+          labels={allowTooltip && outerGetLabel ? outerGetLabel : undefined}
+          padAngle={0}
+          width={width}
+          height={height}
+          padding={padding}
+          radius={outerRadii.radius}
+          innerRadius={outerRadii.innerRadius}
+        />
+      ) : null,
+      matchDonut,
+      hasInnerRing ? (
+        <ChartDonut
+          key='inner'
           ariaDesc={innerAriaDesc}
           constrainToVisibleArea
           standalone={false}
@@ -152,9 +213,15 @@ export function LwMetricsDonutChart({
           width={width}
           height={height}
           padding={padding}
-          radius={innerOuterRadius}
-          innerRadius={innerInnerRadius}
+          radius={innerRadii.radius}
+          innerRadius={innerRadii.innerRadius}
         />
+      ) : null,
+    ].filter((ring): ring is JSX.Element => ring !== null);
+
+    chart = (
+      <ChartContainer width={width} height={height}>
+        {rings}
       </ChartContainer>
     );
   }
