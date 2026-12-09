@@ -8,6 +8,7 @@ import {
   type Vulnerability,
 } from 'Pages/Lightwell/Beacon/types';
 import { LIGHTWELL_BEACON_USE_MOCK } from 'Pages/Lightwell/constants';
+import { LIGHTWELL_NETWORK_STATUS, SEVERITIES } from 'Pages/Lightwell/Beacon/constants';
 import { mockVulnerabilities } from 'Pages/Lightwell/mockVulnerabilities';
 import type { Meta } from './types';
 import {
@@ -409,6 +410,44 @@ export const getVulnerabilities = async (
     vulnerabilities,
     meta,
   };
+};
+
+export type BeaconSeverityCounts = Record<Severity, number>;
+
+const zeroSeverityCounts = (): BeaconSeverityCounts =>
+  Object.fromEntries(SEVERITIES.map((severity) => [severity, 0])) as BeaconSeverityCounts;
+
+/**
+ * Severity breakdown of the customer's "In Lightwell Network" vulnerabilities.
+ *
+ * The summary `meta` only carries a flat status→count map (no severity dimension) and the main
+ * vulnerabilities query holds a single page, so this breakdown needs its own full fetch: every LN
+ * vulnerability (status pinned to Lightwell Network; the caller's other filters still apply),
+ * grouped by severity. The fetch is unpaginated, so it reflects all LN rows, not just one page.
+ *
+ * Consistency: when an active status filter excludes Lightwell Network, the LN summary cell is 0, so
+ * the breakdown is all-zero too.
+ */
+export const getLightwellNetworkSeverityCounts = async (
+  customerId: string,
+  filters?: BeaconVulnerabilityFilters,
+): Promise<BeaconSeverityCounts> => {
+  if (filters?.statuses?.length && !filters.statuses.includes(LIGHTWELL_NETWORK_STATUS)) {
+    return zeroSeverityCounts();
+  }
+
+  const { vulnerabilities } = await getVulnerabilities(customerId, {
+    ...filters,
+    statuses: [LIGHTWELL_NETWORK_STATUS],
+  });
+
+  const counts = zeroSeverityCounts();
+  for (const vulnerability of vulnerabilities) {
+    if (vulnerability.severity in counts) {
+      counts[vulnerability.severity] += 1;
+    }
+  }
+  return counts;
 };
 
 const PACKAGES_PATH = '/api/content-sources/v1/lightwell/beacon/packages/';

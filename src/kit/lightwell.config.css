@@ -33,4 +33,10 @@
   /* Unknown-ecosystem bar fallbacks (absorbed from Lens chartTheme purple tokens). */
   --lw-color--match-status-fallback--exact: var(--pf-v6-chart-color-purple-300);
   --lw-color--match-status-fallback--partial: var(--pf-v6-chart-color-purple-100);
+
+  /* Vulnerability severity fills — PF severity icon tokens (Low → PF "minor"). */
+  --lw-color--severity--critical: var(--pf-t--global--icon--color--severity--critical--default);
+  --lw-color--severity--important: var(--pf-t--global--icon--color--severity--important--default);
+  --lw-color--severity--moderate: var(--pf-t--global--icon--color--severity--moderate--default);
+  --lw-color--severity--low: var(--pf-t--global--icon--color--severity--minor--default);
 }

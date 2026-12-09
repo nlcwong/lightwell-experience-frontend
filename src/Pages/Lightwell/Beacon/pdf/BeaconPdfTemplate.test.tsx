@@ -62,11 +62,12 @@ describe('BeaconPdfTemplate', () => {
     });
     expect(pipeline).not.toHaveTextContent('On Hold');
     expect(pipeline).toHaveClass('beacon-pdf-pipeline');
-    expect(pipeline.querySelectorAll('.beacon-pdf-step')).toHaveLength(5);
-    expect(pipeline.querySelectorAll('.beacon-pdf-step-icon')).toHaveLength(5);
-    expect(pipeline.querySelectorAll('.beacon-pdf-step-connector')).toHaveLength(4);
+    expect(pipeline.querySelectorAll('.beacon-pdf-step')).toHaveLength(4);
+    expect(pipeline.querySelectorAll('.beacon-pdf-step-icon')).toHaveLength(4);
+    expect(pipeline.querySelectorAll('.beacon-pdf-step-connector')).toHaveLength(3);
     expect(pipeline).toHaveTextContent('Submitted');
-    expect(pipeline).toHaveTextContent('Available in Lightwell Network');
+    // Lightwell Network is its own donut slice + summary stat now, not a pipeline step.
+    expect(pipeline).not.toHaveTextContent('Available in Lightwell Network');
     expect(pipeline).not.toHaveTextContent('No remediation');
     const vulnTable = screen.getByLabelText('Lightwell vulnerabilities');
     expect(vulnTable).not.toHaveClass('pf-m-grid-md', 'pf-m-grid-lg');

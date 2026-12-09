@@ -6,14 +6,17 @@ import {
   getBeaconPackages,
   getBeaconPackageVulnerabilities,
   type BeaconPackageIdentity,
+  getLightwellNetworkSeverityCounts,
   getLtwlsuptTicketIds,
   getVulnerabilities,
   type BeaconData,
   type BeaconPagination,
+  type BeaconSeverityCounts,
   type BeaconVulnerabilityFilters,
 } from './BeaconApi';
 
 export const BEACON_VULNERABILITIES_KEY = 'BEACON_VULNERABILITIES_KEY';
+export const BEACON_LN_SEVERITY_KEY = 'BEACON_LN_SEVERITY_KEY';
 export const BEACON_LTWLSUPT_TICKET_IDS_KEY = 'BEACON_LTWLSUPT_TICKET_IDS_KEY';
 export const BEACON_STATUS_KEY = 'BEACON_STATUS_KEY';
 
@@ -64,6 +67,25 @@ export const useBeaconVulnerabilitiesQuery = (
     meta: {
       title: 'Error loading beacon vulnerabilities',
       id: 'get-beacon-vulnerabilities-error',
+    },
+  });
+
+export const useBeaconLightwellNetworkSeverityQuery = (
+  customerId?: string,
+  filters?: BeaconVulnerabilityFilters,
+  options?: { enabled?: boolean },
+) =>
+  useQuery({
+    queryKey: [BEACON_LN_SEVERITY_KEY, customerId, filters],
+    queryFn: async (): Promise<BeaconSeverityCounts> =>
+      getLightwellNetworkSeverityCounts(customerId!, filters),
+    staleTime: 20_000,
+    enabled: options?.enabled ?? Boolean(customerId),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === customerId ? previousData : undefined,
+    meta: {
+      title: 'Error loading Lightwell Network severity breakdown',
+      id: 'get-beacon-ln-severity-error',
     },
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useRemoteHook } from '@scalprum/react-core';
 import { useFlag } from '@unleash/proxy-client-react';
@@ -14,7 +14,9 @@ import {
   EmptyStateFooter,
   EmptyStateVariant,
   Flex,
+  FlexItem,
   FormGroup,
+  Icon,
   PageSection,
 } from '@patternfly/react-core';
 import UserIcon from '@patternfly/react-icons/dist/esm/icons/user-icon';
@@ -27,6 +29,9 @@ import {
   LwButtonGroup,
   LwDataView,
   LwLoaded,
+  LwMetricsCard,
+  LwMetricsCount,
+  LwMetricsCountSlots,
   LwMetricsStepper,
   LwPageHeader,
   PageChromeSlot,
@@ -57,7 +62,12 @@ import { useDrawerOverlay } from '../hooks/useDrawerOverlay';
 import { lightwellBeaconPerPageKey } from 'Pages/Lightwell/constants';
 import { FILTER_STATUSES, SEVERITIES, SLA_POLICY_HEADER, statusLabel } from './constants';
 import { buildPipelineMetricSteps } from './pipeline';
-import { formatSummarySlice, getBeaconSummaryDonutModel } from './summaryDonutModel';
+import {
+  formatInnerSummarySlice,
+  formatOuterSummarySlice,
+  formatSummarySlice,
+  getBeaconSummaryDonutModel,
+} from './summaryDonutModel';
 import { SLA_POLICY_ITEMS } from './slaPolicyItems';
 import {
   buildPackageRow,
@@ -69,7 +79,12 @@ import {
 import type { Severity, Status, Vulnerability } from './types';
 import { useBeaconExport } from './hooks/useBeaconExport';
 import { getVulnerabilityTableCellProps } from './components/vulnerabilityTableStickyColumns';
-import { renderVulnerabilityCell, SEVERITY_COLORS } from './utils/vulnerabilityTableCells';
+import {
+  renderVulnerabilityCell,
+  SEVERITY_COLORS,
+  SEVERITY_ICONS,
+} from './utils/vulnerabilityTableCells';
+import { lightwellConfig } from 'kit/lightwell.config';
 import { useBeaconData } from './hooks/useBeaconData';
 import {
   type BeaconVulnerabilityFilters,
@@ -79,6 +94,7 @@ import {
   useBeaconStatusQuery,
   useBeaconPackagesQuery,
   useBeaconPackageVulnerabilitiesQuery,
+  useBeaconLightwellNetworkSeverityQuery,
   useLtwlsuptTicketIdsQuery,
 } from 'services/Lightwell/BeaconQueries';
 import { useCustomerIdsQuery } from 'services/Lightwell/CustomerQueries';
@@ -305,11 +321,52 @@ const Beacon = () => {
   const { isLoading, isPlaceholderData, isError, error } = displayQuery;
   const { data: ltwlsuptTicketIds = [] } = useLtwlsuptTicketIdsQuery(selectedCustomerId);
   const { data: lastUpdated } = useBeaconStatusQuery();
+  // Severity breakdown of the "In Lightwell Network" slice — its own fetch, since the summary meta
+  // has no severity dimension and the main query holds only one page (see the query/BeaconApi).
+  const { data: lnSeverityCounts } = useBeaconLightwellNetworkSeverityQuery(
+    selectedCustomerId,
+    queryFilters,
+  );
 
   const filteredVulns = vulnerabilityQuery.data?.vulnerabilities ?? [];
   const displayMeta = isPackageView ? packageQuery.data?.summary : vulnerabilityQuery.data?.meta;
   const summaryTotal = displayMeta?.count ?? 0;
-  const summaryDonut = getBeaconSummaryDonutModel(displayMeta?.statusCounts);
+  const summaryDonut = getBeaconSummaryDonutModel(displayMeta?.statusCounts, lnSeverityCounts);
+  // Summary legend as LwMetricsCount cells (matches the Lens coverage "Summary" card style).
+  const summaryCountItems = summaryDonut.legend.map((item) =>
+    isLoading ? (
+      <LwMetricsCount
+        key={item.label}
+        isLoading
+        label={item.label}
+        loadingScreenReaderText={`Loading ${item.label}`}
+      />
+    ) : (
+      <LwMetricsCount key={item.label} value={item.value} label={item.label} color={item.color} />
+    ),
+  );
+
+  // Key for the outer severity ring: one cell per severity (icon + label + count), colored from the
+  // SAME `lightwellConfig.colors.severity` tokens the ring uses, so the legend matches it exactly.
+  const severityCountItems = SEVERITIES.map((severity) => (
+    <LwMetricsCount
+      key={severity}
+      value={lnSeverityCounts?.[severity] ?? 0}
+      label={
+        <>
+          <Icon style={{ color: lightwellConfig.colors.severity[severity] }}>
+            {SEVERITY_ICONS[severity]}
+          </Icon>
+          {severity}
+        </>
+      }
+      style={
+        {
+          '--lw-metrics-count-bar-color': lightwellConfig.colors.severity[severity],
+        } as CSSProperties
+      }
+    />
+  ));
 
   const { isBusy: isExportBusy, items: exportItems } = useBeaconExport({
     customerId: selectedCustomerId,
@@ -534,32 +591,66 @@ const Beacon = () => {
       <LwPageHeader hero bodyWidth='100%' bodyMaxWidth='100%'>
         <PageChromeSlots>
           <PageChromeSlot>
-            <PageTitleStack
-              title='Beacon'
-              titleAction={
-                <LwPopover
-                  hasHeader={SLA_POLICY_HEADER}
-                  hasBody={slaPolicyBody}
-                  hasTrigger={
-                    <LwButton isCircle variant='plain' aria-label='SLA help'>
-                      <HelpIcon />
-                    </LwButton>
-                  }
-                />
-              }
-              description={
-                <>
-                  Track your Lightwell submissions from initial review to fix availability.
-                  {lastUpdated ? (
-                    <>
-                      <br />
-                      Last updated: {lastUpdated}
-                    </>
+            {/* Title on the left; customer-ID + export actions pinned top-right (mirrors the Lens
+                coverage report header). */}
+            <Flex
+              gap={{ default: 'gapXl' }}
+              justifyContent={{ default: 'justifyContentSpaceBetween' }}
+              alignSelf={{ default: 'alignSelfStretch' }}
+              style={{ width: '100%' }}
+            >
+              <PageTitleStack
+                title='Beacon'
+                titleAction={
+                  <LwPopover
+                    hasHeader={SLA_POLICY_HEADER}
+                    hasBody={slaPolicyBody}
+                    hasTrigger={
+                      <LwButton isCircle variant='plain' aria-label='SLA help'>
+                        <HelpIcon />
+                      </LwButton>
+                    }
+                  />
+                }
+                description={
+                  <>
+                    Track your Lightwell submissions from initial review to fix availability.
+                    {lastUpdated ? (
+                      <>
+                        <br />
+                        Last updated: {lastUpdated}
+                      </>
+                    ) : null}
+                  </>
+                }
+                ouiaId='lightwell-beacon-header'
+              />
+              {selectedCustomerId ? (
+                <LwButtonGroup>
+                  <LwMenu
+                    fieldLabel='Customer ID'
+                    label={selectedCustomerId}
+                    toggleProps={{ variant: 'primary', ouiaId: 'customer-id-select-toggle' }}
+                    isDisabled={customerIdMenuItems.length === 0}
+                    items={customerIdMenuItems}
+                  />
+                  {showExport ? (
+                    <LwMenu
+                      label='Export'
+                      isDisabled={isPackageView}
+                      busyLabel='Exporting'
+                      isBusy={isExportBusy}
+                      toggleProps={{
+                        variant: 'secondary',
+                        ouiaId: 'lightwell-beacon-export-toggle',
+                      }}
+                      popperProps={{ position: 'right' }}
+                      items={exportItems}
+                    />
                   ) : null}
-                </>
-              }
-              ouiaId='lightwell-beacon-header'
-            />
+                </LwButtonGroup>
+              ) : null}
+            </Flex>
           </PageChromeSlot>
           {showCustomerEmpty ? (
             <PageChromeSlot>
@@ -591,76 +682,134 @@ const Beacon = () => {
           ) : null}
         </PageChromeSlots>
         {selectedCustomerId ? (
-          <PageChromeSlots>
-            {/* TODO(LWLP-5615): replace inline slot sizing (flex, alignItems stretch so the
-                unhydrated stepper spans its slot) and the donut's end margin with an explicit
-                PageChromeSlot prop. The margin adds one extra chrome gap, standing in for the
-                stepper's trailing step margin that no longer pads the donut-to-stepper gap. */}
-            <PageChromeSlot
-              style={{ flex: 'none', marginInlineEnd: 'var(--lw-space--page-chrome-gap)' }}
-            >
-              <LwLoaded
-                isLoaded={!isLoading}
-                fallback={
-                  <LwSkeleton
-                    width={`${SUMMARY_DONUT_SIZE}px`}
-                    height={`${SUMMARY_DONUT_SIZE}px`}
-                    screenreaderText='Loading status summary'
+          <>
+            {/* Row 1: status donut + summary stats card (same style as the Lens coverage summary). */}
+            <PageChromeSlots>
+              {/* minWidth 0 overrides the chrome slot's 38ch floor: the donut is a fixed 220px, and
+                  the floor would otherwise reserve ~400px, starving the summary row of the width it
+                  needs to sit the severity card beside the summary card. */}
+              <PageChromeSlot style={{ flex: 'none', minWidth: 0 }}>
+                <LwLoaded
+                  isLoaded={!isLoading}
+                  fallback={
+                    <LwSkeleton
+                      width={`${SUMMARY_DONUT_SIZE}px`}
+                      height={`${SUMMARY_DONUT_SIZE}px`}
+                      screenreaderText='Loading status summary'
+                    />
+                  }
+                >
+                  <LwMetricsDonutChart
+                    data={summaryDonut.data}
+                    colorScale={summaryDonut.colorScale}
+                    getLabel={formatSummarySlice}
+                    innerData={summaryDonut.innerData ?? undefined}
+                    innerColorScale={summaryDonut.innerColorScale}
+                    innerGetLabel={formatInnerSummarySlice}
+                    innerAriaDesc='In-pipeline breakdown by stage'
+                    outerData={summaryDonut.outerData ?? undefined}
+                    outerColorScale={summaryDonut.outerColorScale}
+                    outerGetLabel={formatOuterSummarySlice}
+                    outerAriaDesc='In Lightwell Network breakdown by severity'
+                    width={SUMMARY_DONUT_SIZE}
+                    height={SUMMARY_DONUT_SIZE}
+                    title={String(summaryTotal)}
+                    subTitle='Total'
+                    ariaDesc='Donut chart of vulnerabilities by status'
                   />
-                }
-              >
-                <LwMetricsDonutChart
-                  data={summaryDonut.data}
-                  colorScale={summaryDonut.colorScale}
-                  getLabel={formatSummarySlice}
-                  width={SUMMARY_DONUT_SIZE}
-                  height={SUMMARY_DONUT_SIZE}
-                  title={String(summaryTotal)}
-                  subTitle='Total'
-                  ariaDesc='Donut chart of vulnerabilities by status'
-                  legendAriaLabel='Vulnerability status summary'
-                  showLegend
-                  legendPosition='responsive'
-                />
-              </LwLoaded>
-            </PageChromeSlot>
-            <PageChromeSlot style={{ flex: 1, alignItems: 'stretch', justifyContent: 'center' }}>
-              <LwMetricsStepper
-                isHorizontal
-                aria-label='Submission pipeline metrics'
-                isHydrated={isPipelineHydrated}
-                steps={pipelineMetricSteps}
-              />
-            </PageChromeSlot>
-          </PageChromeSlots>
+                </LwLoaded>
+              </PageChromeSlot>
+              <PageChromeSlot style={{ flex: 1, alignItems: 'start' }}>
+                <Flex
+                  direction={{ default: 'column' }}
+                  gap={{ default: 'gapMd' }}
+                  style={{ width: '100%' }}
+                >
+                  <LwTitle headingLevel='h4'>Submissions Summary</LwTitle>
+                  {/* Summary card + severity card sit side by side; flex-start so the severity card's
+                      left beak lines up with the summary's "In Lightwell Network" cell row, and wrap
+                      so the severity card drops below on a narrow viewport. Full width gives the row a
+                      real size to distribute, so the severity card sits beside the summary instead of
+                      wrapping under it. */}
+                  <Flex
+                    gap={{ default: 'gapMd' }}
+                    alignItems={{ default: 'alignItemsFlexStart' }}
+                    flexWrap={{ default: 'wrap' }}
+                    style={{ width: '100%' }}
+                  >
+                    <FlexItem flex={{ default: 'flex_1' }}>
+                      {/* The Pipeline breakdown is nested inside the Summary card as an inset section
+                          below the status cells (one bordered card). The card body is a wrapping flex
+                          row (metrics-card.css), so a single column Flex owns the vertical stacking. */}
+                      <LwMetricsCard>
+                        <Flex
+                          direction={{ default: 'column' }}
+                          gap={{ default: 'gapMd' }}
+                          style={{ width: '100%' }}
+                        >
+                          <LwMetricsCountSlots>{summaryCountItems}</LwMetricsCountSlots>
+                          <div className='beacon-summary-pipeline'>
+                            {/* 14px title — one step below the Summary title; below PF's Title scale,
+                                so a one-off token override on a semantic h5. */}
+                            <LwTitle
+                              headingLevel='h5'
+                              style={{ fontSize: 'var(--pf-t--global--font--size--sm)' }}
+                            >
+                              Pipeline
+                            </LwTitle>
+                            <LwMetricsStepper
+                              isHorizontal
+                              aria-label='Submission pipeline metrics'
+                              isHydrated={isPipelineHydrated}
+                              steps={pipelineMetricSteps}
+                            />
+                          </div>
+                        </Flex>
+                      </LwMetricsCard>
+                    </FlexItem>
+                    {/* Key for the outer severity ring — shown only when that ring is present (there
+                        are In Lightwell Network vulnerabilities). It breaks out the "In Lightwell
+                        Network" summary cell, so it reads as a popover opening to the side: a beak on
+                        its left edge points at that cell. caret-top is tuned so the beak aligns with
+                        the summary card's count-slot row. */}
+                    {summaryDonut.outerData ? (
+                      <FlexItem>
+                        <LwMetricsCard
+                          className='beacon-breakout-card beacon-breakout-card--left'
+                          style={{ '--beacon-breakout-caret-top': '3rem' } as CSSProperties}
+                        >
+                          {/* Column wrapper keeps the title stacked above the cells and the card
+                              compact (at its min-width floor) instead of spreading title + cells wide
+                              across the card body's default space-around row. */}
+                          <Flex
+                            direction={{ default: 'column' }}
+                            gap={{ default: 'gapMd' }}
+                            style={{ width: '100%' }}
+                          >
+                            <LwTitle
+                              headingLevel='h5'
+                              style={{ fontSize: 'var(--pf-t--global--font--size--sm)' }}
+                            >
+                              In Lightwell Network by severity
+                            </LwTitle>
+                            <LwMetricsCountSlots>{severityCountItems}</LwMetricsCountSlots>
+                          </Flex>
+                        </LwMetricsCard>
+                      </FlexItem>
+                    ) : null}
+                  </Flex>
+                </Flex>
+              </PageChromeSlot>
+            </PageChromeSlots>
+          </>
         ) : null}
       </LwPageHeader>
       <PageSection data-ouia-component-id='lightwell-beacon-controls'>
         {selectedCustomerId ? (
           <Flex
-            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+            justifyContent={{ default: 'justifyContentFlexEnd' }}
             alignItems={{ default: 'alignItemsFlexEnd' }}
           >
-            <LwButtonGroup>
-              <LwMenu
-                fieldLabel='Customer ID'
-                label={selectedCustomerId}
-                toggleProps={{ variant: 'primary', ouiaId: 'customer-id-select-toggle' }}
-                isDisabled={customerIdMenuItems.length === 0}
-                items={customerIdMenuItems}
-              />
-              {showExport ? (
-                <LwMenu
-                  label='Export'
-                  isDisabled={isPackageView}
-                  busyLabel='Exporting'
-                  isBusy={isExportBusy}
-                  toggleProps={{ variant: 'secondary', ouiaId: 'lightwell-beacon-export-toggle' }}
-                  popperProps={{ position: 'right' }}
-                  items={exportItems}
-                />
-              ) : null}
-            </LwButtonGroup>
             <LwToggleGroup
               aria-label='Table view'
               items={[

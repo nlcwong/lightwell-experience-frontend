@@ -10,9 +10,11 @@ export type Severity = LwVulnerabilitySeverity;
  *
  * - `statuses` — exhaustive set of all valid pipeline stages; used to derive the
  *   `Status` type and `STATUS_DESCRIPTIONS` lookup.
- * - `pipelineStages` — ordered subset shown in the UI stepper and filter panel.
- *   Upstreaming and Published are valid statuses a vulnerability can hold, but the
- *   stepper/filter only surfaces the active Lightwell-managed stages.
+ * - `pipelineStages` — ordered subset shown in the UI stepper (the in-progress work).
+ *   Lightwell Network, Upstreaming and Published are valid statuses a vulnerability can
+ *   hold but are not in-progress pipeline work: Lightwell Network ("fix available") is its
+ *   own donut slice + summary stat, and Upstreaming/Published fold into the In Pipeline
+ *   rollup. The filter panel lists these separately (see FILTER_STATUSES).
  * - `unremediated` — non-pipeline terminal state (closed without a fix).
  * - `onHold` — non-pipeline paused state.
  */
@@ -28,13 +30,7 @@ export const BEACON_WORKFLOW = {
     'Published',
   ] as const,
   /** Stages displayed in the pipeline stepper and filter panel. */
-  pipelineStages: [
-    'Submitted',
-    'Classified',
-    'Fix in Progress',
-    'Validation',
-    'Lightwell Network',
-  ] as const,
+  pipelineStages: ['Submitted', 'Classified', 'Fix in Progress', 'Validation'] as const,
   /** Non-pipeline terminal status — vulnerability closed without a shipped fix. */
   unremediated: 'Unremediated' as const,
   /** Non-pipeline paused status — vulnerability work is on hold. */

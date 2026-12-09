@@ -13,9 +13,19 @@ export const NO_REMEDIATION_LABEL = 'No remediation';
 export const DUPLICATE_STATUS_LABEL = 'Duplicate';
 
 export const ON_HOLD_STATUS: Status = BEACON_WORKFLOW.onHold;
+/** "Fix available" status — pulled out of the pipeline stepper into its own donut slice + stat. */
+export const LIGHTWELL_NETWORK_STATUS: Status = 'Lightwell Network';
 
-/** All filter-panel statuses: pipeline stages + the on-hold and unremediated terminal states. */
-export const FILTER_STATUSES: Status[] = [...STATUSES, ON_HOLD_STATUS, UNREMEDIATED_STATUS];
+/**
+ * All filter-panel statuses: pipeline stages, then Lightwell Network (its own slice but still
+ * a filterable status), then the on-hold and unremediated terminal states.
+ */
+export const FILTER_STATUSES: Status[] = [
+  ...STATUSES,
+  LIGHTWELL_NETWORK_STATUS,
+  ON_HOLD_STATUS,
+  UNREMEDIATED_STATUS,
+];
 
 export function statusLabel(status: string): string {
   switch (status) {

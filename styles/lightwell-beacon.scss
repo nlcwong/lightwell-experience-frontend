@@ -217,3 +217,60 @@
   gap: var(--pf-t--global--spacer--sm);
   margin-block-end: var(--pf-t--global--spacer--sm);
 }
+
+/*
+ * Breakout popover card. The "In Lightwell Network by severity" card breaks down one cell of the
+ * Submissions Summary beside it, so it reads as a popover hanging off that cell: a beak on the card's
+ * edge points at the cell it expands.
+ *
+ * Technique mirrors PatternFly's own popover arrow (`.pf-v6-c-popover__arrow`): a rotated square
+ * straddling the edge, two of its sides forming the beak. Colored with the floating-surface token
+ * (not the opaque primary) so it blends into the glass metrics card.
+ *
+ * Base = upward beak on the top edge (position via `--beacon-breakout-caret-left`). The `--left`
+ * modifier moves the beak to the left edge, pointing left at a cell in the card to its left (vertical
+ * position via `--beacon-breakout-caret-top`) — used when the breakout card sits beside its cell.
+ */
+/*
+ * Nested Pipeline panel inside the Summary card. A subtle secondary surface sets it off as a
+ * sub-surface of the (glass) summary card — `secondary--default` is theme-aware and stays one step off
+ * the card in light, dark, and glass. The shaded, rounded, padded panel replaces the divider that used
+ * to separate it from the status cells.
+ */
+.beacon-summary-pipeline {
+  background-color: var(--pf-t--global--background--color--secondary--default);
+  border-radius: var(--pf-t--global--border--radius--medium);
+  padding: var(--pf-t--global--spacer--md);
+}
+
+.beacon-breakout-card {
+  position: relative;
+  overflow: visible; // let the beak straddle the edge
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--beacon-breakout-caret-left, 50%);
+    width: 0.9375rem; // PF __arrow Width/Height
+    height: 0.9375rem;
+    background-color: var(--pf-t--global--background--color--floating--default);
+    border-block-start: var(--pf-t--global--border--width--box--default) solid
+      var(--pf-t--global--border--color--subtle);
+    border-inline-start: var(--pf-t--global--border--width--box--default) solid
+      var(--pf-t--global--border--color--subtle);
+    transform: translate(-50%, -50%) rotate(45deg);
+    pointer-events: none;
+  }
+
+  // Left-pointing beak: on the left edge, its lower-left sides forming the point.
+  &.beacon-breakout-card--left::before {
+    top: var(--beacon-breakout-caret-top, 50%);
+    left: 0;
+    border-block-start: 0;
+    border-inline-start: var(--pf-t--global--border--width--box--default) solid
+      var(--pf-t--global--border--color--subtle);
+    border-block-end: var(--pf-t--global--border--width--box--default) solid
+      var(--pf-t--global--border--color--subtle);
+  }
+}

@@ -67,6 +67,7 @@ jest.mock('services/Lightwell/BeaconQueries', () => ({
   useBeaconStatusQuery: jest.fn(),
   useBeaconPackagesQuery: jest.fn(),
   useBeaconPackageVulnerabilitiesQuery: jest.fn(),
+  useBeaconLightwellNetworkSeverityQuery: jest.fn(),
   useLtwlsuptTicketIdsQuery: jest.fn(),
 }));
 
@@ -76,6 +77,7 @@ import {
   useBeaconStatusQuery,
   useBeaconPackagesQuery,
   useBeaconPackageVulnerabilitiesQuery,
+  useBeaconLightwellNetworkSeverityQuery,
   useLtwlsuptTicketIdsQuery,
 } from 'services/Lightwell/BeaconQueries';
 import { mockVulnerabilities } from '../mockVulnerabilities';
@@ -191,6 +193,20 @@ beforeEach(() => {
   (useBeaconStatusQuery as jest.Mock).mockReturnValue({
     data: '10-02-2026 08:00',
   });
+
+  (useBeaconLightwellNetworkSeverityQuery as jest.Mock).mockReturnValue({
+    data: mockVulnerabilities
+      .filter((v) => v.status === 'Lightwell Network')
+      .reduce<Record<string, number>>(
+        (counts, v) => ({ ...counts, [v.severity]: (counts[v.severity] ?? 0) + 1 }),
+        {
+          Critical: 0,
+          Important: 0,
+          Moderate: 0,
+          Low: 0,
+        },
+      ),
+  });
 });
 
 it('shows when beacon data was last updated under the page title', async () => {
@@ -221,9 +237,7 @@ it('shows an empty state until a customer is selected', async () => {
     ).toBeInTheDocument();
   });
 
-  expect(
-    screen.queryByRole('list', { name: 'Vulnerability status summary' }),
-  ).not.toBeInTheDocument();
+  expect(document.querySelector('.lw-c-metrics-donut-chart')).not.toBeInTheDocument();
   expect(screen.queryByText('Loading status summary')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Select customer ID' })).toBeInTheDocument();
 });
@@ -250,19 +264,157 @@ it('shows neither the empty state nor the stepper while the customer list loads'
   expect(screen.queryByLabelText('Submission pipeline metrics')).not.toBeInTheDocument();
 });
 
-it('moves the pipeline stepper beside the donut once a customer is selected', async () => {
+it('nests the pipeline stepper under the Submissions Summary panel', async () => {
   renderBeacon();
   await selectCustomer('CID-01');
 
   await waitFor(() => {
-    expect(screen.getByRole('list', { name: 'Vulnerability status summary' })).toBeInTheDocument();
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
   });
 
   const stepper = screen.getByLabelText('Submission pipeline metrics');
-  const row = stepper.closest('.lw-c-page-header-chrome-slots') as HTMLElement;
-  expect(row.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
-  // Stretch, so the unhydrated stepper spans its slot instead of shrinking to its icons.
-  expect(stepper.closest('.lw-c-page-header-chrome-slot')).toHaveStyle({ alignItems: 'stretch' });
+  const summaryTitle = screen.getByRole('heading', { name: 'Submissions Summary' });
+  const summarySlot = summaryTitle.closest('.lw-c-page-header-chrome-slot') as HTMLElement;
+  // The stepper lives in the same column slot as the Summary panel (directly under it).
+  expect(summarySlot.contains(stepper)).toBe(true);
+
+  // The donut shares the same chrome row but sits in a sibling slot, not the summary column.
+  const donut = document.querySelector('.lw-c-metrics-donut-chart') as HTMLElement;
+  const row = summarySlot.closest('.lw-c-page-header-chrome-slots') as HTMLElement;
+  expect(row.contains(donut)).toBe(true);
+  expect(summarySlot.contains(donut)).toBe(false);
+});
+
+it('places the customer-ID and export controls in the header, not the controls row', async () => {
+  renderBeacon();
+  await selectCustomer('CID-01');
+
+  const header = document.querySelector('.lw-c-page-header') as HTMLElement;
+  expect(header).toBeInTheDocument();
+
+  // Customer-ID dropdown (its label becomes the selected id) and Export both sit in the header.
+  const customerToggle = screen.getByRole('button', { name: 'CID-01' });
+  const exportToggle = screen.getByRole('button', { name: 'Export' });
+  expect(header.contains(customerToggle)).toBe(true);
+  expect(header.contains(exportToggle)).toBe(true);
+
+  // The table view toggle stays in the controls section, outside the header.
+  const viewToggle = screen.getByLabelText('Table view');
+  expect(header.contains(viewToggle)).toBe(false);
+});
+
+it('titles the pipeline stepper in the header', async () => {
+  renderBeacon();
+  await selectCustomer('CID-01');
+
+  const header = document.querySelector('.lw-c-page-header') as HTMLElement;
+  const pipelineTitle = await screen.findByRole('heading', { name: 'Pipeline' });
+  expect(header.contains(pipelineTitle)).toBe(true);
+});
+
+it('nests an in-pipeline breakdown ring inside the status donut', async () => {
+  renderBeacon();
+  await selectCustomer('CID-01');
+
+  await waitFor(() => {
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+
+  const donut = document.querySelector('.lw-c-metrics-donut-chart') as HTMLElement;
+  // The status ring has 4 slices; the nested in-pipeline + severity rings add their own paths on top.
+  expect(donut.querySelectorAll('path').length).toBeGreaterThan(4);
+});
+
+it('wraps the donut with an outer severity ring for In Lightwell Network', async () => {
+  const { container, unmount } = renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(container.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+  const withOuterRing = container.querySelectorAll('.lw-c-metrics-donut-chart path').length;
+  unmount();
+
+  // Drop the severity data → the outer ring falls away, leaving fewer donut paths.
+  (useBeaconLightwellNetworkSeverityQuery as jest.Mock).mockReturnValue({ data: undefined });
+  const second = renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(second.container.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+  const withoutOuterRing = second.container.querySelectorAll(
+    '.lw-c-metrics-donut-chart path',
+  ).length;
+
+  expect(withOuterRing).toBeGreaterThan(withoutOuterRing);
+});
+
+it('shows a severity legend (key) for the outer In Lightwell Network ring', async () => {
+  renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+
+  expect(
+    screen.getByRole('heading', { name: 'In Lightwell Network by severity' }),
+  ).toBeInTheDocument();
+
+  // Scope to the severity legend's own cell grid (the second count-slots; the first is the status
+  // breakdown) — the severity labels also appear in the filter panel's checkboxes.
+  const severitySlots = document.querySelectorAll('.lw-c-metrics-count-slots')[1] as HTMLElement;
+  const severityCell = (label: string) =>
+    within(severitySlots).getByText(label).closest('.lw-c-metrics-count') as HTMLElement;
+  // The mocked LN set has one Important vulnerability; the rest are zero.
+  expect(within(severityCell('Important')).getByText('1')).toBeInTheDocument();
+  expect(within(severityCell('Critical')).getByText('0')).toBeInTheDocument();
+  expect(within(severityCell('Moderate')).getByText('0')).toBeInTheDocument();
+  expect(within(severityCell('Low')).getByText('0')).toBeInTheDocument();
+});
+
+it('hides the severity legend when there is no outer ring', async () => {
+  (useBeaconLightwellNetworkSeverityQuery as jest.Mock).mockReturnValue({ data: undefined });
+
+  renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+
+  expect(
+    screen.queryByRole('heading', { name: 'In Lightwell Network by severity' }),
+  ).not.toBeInTheDocument();
+});
+
+it('nests the Pipeline in the summary card and gives the severity key a side popover beak', async () => {
+  const { container, unmount } = renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(container.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+
+  // The Pipeline breakdown is nested inside the summary card, not a breakout card of its own.
+  expect(container.querySelector('.lw-c-metrics-stepper')).toBeInTheDocument();
+
+  // With LN vulnerabilities the only breakout card is the severity key, carrying the left-pointing
+  // beak modifier and wrapping the severity count slots.
+  const breakoutCards = Array.from(container.querySelectorAll('.beacon-breakout-card'));
+  expect(breakoutCards).toHaveLength(1);
+  expect(breakoutCards[0]).toHaveClass('beacon-breakout-card--left');
+  expect(breakoutCards[0].querySelector('.lw-c-metrics-count-slots')).toBeInTheDocument();
+  // The beak is a layout nicety, not a stepper host.
+  expect(breakoutCards[0].querySelector('.lw-c-metrics-stepper')).toBeNull();
+  unmount();
+
+  // No outer ring → no breakout card at all, but the Pipeline is still nested in the summary card.
+  (useBeaconLightwellNetworkSeverityQuery as jest.Mock).mockReturnValue({ data: undefined });
+  const second = renderBeacon();
+  await selectCustomer('CID-01');
+  await waitFor(() => {
+    expect(second.container.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
+  });
+
+  expect(second.container.querySelectorAll('.beacon-breakout-card')).toHaveLength(0);
+  expect(second.container.querySelector('.lw-c-metrics-stepper')).toBeInTheDocument();
 });
 
 it('preselects the customer when only one is available', async () => {
@@ -274,7 +426,7 @@ it('preselects the customer when only one is available', async () => {
   renderBeacon();
 
   await waitFor(() => {
-    expect(screen.getByRole('list', { name: 'Vulnerability status summary' })).toBeInTheDocument();
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
   });
 
   expect(screen.getByRole('button', { name: 'CID-01' })).toBeInTheDocument();
@@ -286,7 +438,7 @@ it('renders the beacon page with status summary and vulnerability table', async 
   await selectCustomer('CID-01');
 
   await waitFor(() => {
-    expect(screen.getByRole('list', { name: 'Vulnerability status summary' })).toBeInTheDocument();
+    expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
   });
   expect(screen.getByText('Duplicate')).toBeInTheDocument();
   expect(screen.getByText('Tracking under LTWL-5717 [Submitted]')).toBeInTheDocument();
@@ -299,19 +451,20 @@ it('renders the beacon page with status summary and vulnerability table', async 
   const countOf = (status: string) => mockVulnerabilities.filter((v) => v.status === status).length;
   const onHold = countOf('On Hold');
   const noRemediation = countOf('Unremediated');
-  const inPipeline = mockVulnerabilities.length - onHold - noRemediation;
-  const summaryLegend = within(summaryDonut).getByRole('list', {
-    name: 'Vulnerability status summary',
-  });
-  expect(
-    within(summaryLegend)
-      .getAllByRole('listitem')
-      .map((row) => row.textContent),
-  ).toEqual([
-    `On Hold: ${onHold}`,
-    `No remediation: ${noRemediation}`,
-    `In Pipeline: ${inPipeline}`,
-  ]);
+  const lightwellNetwork = countOf('Lightwell Network');
+  const inPipeline = mockVulnerabilities.length - onHold - noRemediation - lightwellNetwork;
+
+  // Summary legend is now a stats card of LwMetricsCount cells (matches the Lens summary style).
+  const summaryCard = document.querySelector('.lw-c-metrics-count-slots') as HTMLElement;
+  expect(summaryCard).toBeInTheDocument();
+  const expectCell = (label: string, value: number) => {
+    const cell = within(summaryCard).getByText(label).closest('.lw-c-metrics-count') as HTMLElement;
+    expect(within(cell).getByText(String(value))).toBeInTheDocument();
+  };
+  expectCell('On Hold', onHold);
+  expectCell('No remediation', noRemediation);
+  expectCell('In Pipeline', inPipeline);
+  expectCell('In Lightwell Network', lightwellNetwork);
 
   const filters = screen.getByRole('form', { name: 'Filter categories' });
   const filterNetwork = within(filters as HTMLElement).getByText('Available in Lightwell Network');
@@ -420,12 +573,10 @@ it('keeps the status summary donut slot while metrics are loading', async () => 
   expect(document.querySelector('.lw-c-metrics-donut-chart')).not.toBeInTheDocument();
   expect(screen.queryByText('Total')).not.toBeInTheDocument();
 
-  // The stepper is already mounted (unhydrated, stretched) in the donut's row while data loads.
+  // The stepper stays mounted (unhydrated) in the header while data loads.
   const loadingStepper = screen.getByLabelText('Submission pipeline metrics');
   expect(loadingStepper).toHaveClass('lw-m-unhydrated');
-  expect(loadingStepper.closest('.lw-c-page-header-chrome-slots')).toContainElement(
-    screen.getByText('Loading status summary'),
-  );
+  expect(document.querySelector('.lw-c-page-header')).toContainElement(loadingStepper);
 
   expect(screen.getByText('Beacon')).toBeInTheDocument();
   expect(screen.getByText('Customer ID')).toBeInTheDocument();
@@ -546,7 +697,7 @@ it('does not count a 1-character search as an applied filter', async () => {
   const user = await selectCustomer('CID-01');
   const searchName = 'Filter vulnerabilities by ID, key, package, or title';
   const search = await screen.findByRole('textbox', { name: searchName });
-  expect(screen.getByRole('list', { name: 'Vulnerability status summary' })).toBeInTheDocument();
+  expect(document.querySelector('.lw-c-metrics-donut-chart')).toBeInTheDocument();
 
   // A 1-character search is never sent to the API, so it is not an applied filter (the
   // Filters heading shows no count). LwDataView still keeps the search box mounted for any

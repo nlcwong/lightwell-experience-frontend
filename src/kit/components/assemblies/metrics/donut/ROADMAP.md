@@ -49,12 +49,32 @@ resize-observer call sites (ref on container).
 | `colorScale?`         | Default: match-status exact → partial → none        |
 | `allowTooltip?`       | Default true                                        |
 | `getLabel?`           | Tooltip label fn                                    |
+| `innerData?`          | Optional nested inner-ring slices (`{ x, y }[]`)    |
+| `innerColorScale?`    | Inner-ring colors (use `'transparent'` for padding) |
+| `innerGetLabel?`      | Inner-ring tooltip label fn                         |
+| `innerAriaDesc?`      | Inner-ring a11y description                         |
+| `outerData?`          | Optional nested outer-ring slices (`{ x, y }[]`)    |
+| `outerColorScale?`    | Outer-ring colors (use `'transparent'` for padding) |
+| `outerGetLabel?`      | Outer-ring tooltip label fn                         |
+| `outerAriaDesc?`      | Outer-ring a11y description                         |
 | `showLegend?`         | HTML legend built from `data` + `colorScale`        |
 | `legendPosition?`     | `'right'` (default) \| `'bottom'` \| `'responsive'` |
 | `formatLegendLabel?`  | Row text override; default `${x}: ${y}`             |
 | `legendAriaLabel?`    | Legend list name; defaults to `${ariaDesc} legend`  |
 | `containerRef?`       | Web measure host                                    |
 | `ariaDesc?`           | A11y                                                |
+
+**Nested rings:** up to three concentric `ChartDonut`s share one center/SVG, ordered
+outside-in: `outerData`, `data`, `innerData`. Each is a band separated by `NESTED_RING_GAP` px,
+computed by `getBandRadii(…, ratios, index)` from the outermost in. Band thickness is per-ring:
+with an `outerData` ring present it is slim (`OUTER_RING_THICKNESS_RATIO`) and the main ring widens
+(`MAIN_RING_THICKNESS_RATIO_WITH_OUTER`), keeping the inner ring near its two-ring position;
+otherwise `RING_THICKNESS_RATIO`. With no `outerData` the main ring stays outermost, so existing
+one/two-ring call sites (and the legend) are unchanged. The center `title`/`subTitle` live on the
+innermost present ring. Every ring uses `padAngle={0}` and the same `startAngle`/order, so a caller
+can align a ring's colored segments under one slice of the main ring by padding that ring's series
+(transparent segments, unique keys) to the same total. Kit stays generic — the caller owns the
+series, colors, and alignment padding.
 
 ### Legend
 
@@ -90,8 +110,12 @@ Legend and tooltips both show the same text. Pass one formatter to `getLabel` an
 | D2    | Barrel; Lens CoverageReport compose; thin Lens `MatchDonutChart` wrap | Replace   |
 | D3    | HTML legend (`showLegend` / `legendPosition` / `formatLegendLabel`)   | Green     |
 | D4    | Harness owns width measurement + aspect ratio (opt-in)                | Follow-up |
+| D5    | Nested inner ring (`innerData` / `innerColorScale` / `innerGetLabel`) | Green     |
+| D6    | Nested outer ring (`outerData` / `outerColorScale` / `outerGetLabel`) | Green     |
 
-**Progress:** D0 → D2 in extract pass; D3 for the Beacon status summary.
+**Progress:** D0 → D2 in extract pass; D3 for the Beacon status summary; D5 for the Beacon
+in-pipeline breakdown (inner ring under the In Pipeline slice); D6 for the Beacon severity breakdown
+(outer ring under the In Lightwell Network slice).
 
 **D4 (not started):** `useContainerWidth` and a height-from-width helper are repeated
 at every donut call site (Lens coverage report, Lens summary block). Move them into

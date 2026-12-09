@@ -61,6 +61,17 @@ export const lightwellConfig = {
       exact: 'var(--lw-color--match-status-fallback--exact)',
       partial: 'var(--lw-color--match-status-fallback--partial)',
     },
+    /**
+     * Vulnerability severity fills — one per `vulnerabilitySeverity.scale` level, keyed by the
+     * `Severity` value. Backed by PF severity tokens (Low → PF "minor"). One kit source for
+     * severity color, instead of the per-page copies in Lens/Packages (those are a follow-up).
+     */
+    severity: {
+      Critical: 'var(--lw-color--severity--critical)',
+      Important: 'var(--lw-color--severity--important)',
+      Moderate: 'var(--lw-color--severity--moderate)',
+      Low: 'var(--lw-color--severity--low)',
+    },
   },
   /**
    * Vulnerability severity scale, ordered most to least severe (matches the
@@ -79,6 +90,8 @@ export const lightwellConfig = {
 export type LwMatchStatusColorKey = keyof typeof lightwellConfig.colors.matchStatus;
 /** Keys accepted by `LwMetricsStepper` `steps[].color`. */
 export type LwStepIconColorKey = keyof typeof lightwellConfig.colors.stepIcon;
+/** Severity keys for `lightwellConfig.colors.severity` — the `Severity` values. */
+export type LwSeverityColorKey = keyof typeof lightwellConfig.colors.severity;
 
 /**
  * Vulnerability severity — `'Critical' | 'Important' | 'Moderate' | 'Low'`.
