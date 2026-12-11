@@ -60,14 +60,12 @@ import {
   COVERAGE_DONUT_WIDTH,
   getDonutData,
   getDonutLabel,
-  getInnerDonutColorScale,
-  getInnerDonutData,
-  getInnerDonutLabel,
   getMatchedPackagePercentage,
   getMatchDonutChartHeight,
-  getPartialBreakdownCounts,
+  getMatchBreakdown,
 } from './charts/matchDonutModel';
 import {
+  DONUT_COLOR_SCALE,
   ECOSYSTEM_CHART_MIN_WIDTH,
   PARTIAL_LEVEL_COLORS,
   PARTIAL_LEVEL_LABELS,
@@ -124,88 +122,51 @@ const CoverageReport = () => {
 
   const percentage = report ? getMatchedPackagePercentage(report) : 0;
   const donutData = useMemo(() => (report ? getDonutData(report) : []), [report]);
-  const innerDonutData = useMemo(() => (report ? getInnerDonutData(report) : null), [report]);
-  const innerDonutColorScale = useMemo(() => getInnerDonutColorScale(), []);
   const stackModel = useMemo(() => (report ? getEcosystemChartModel(report) : null), [report]);
 
   const matchCountItems = useMemo(() => {
     if (!report) return [];
+    const { exact, samePatch, sameMinor, noMatch } = getMatchBreakdown(report);
+    const levelStyle = (level: 'patch' | 'minor') =>
+      ({ '--lw-metrics-count-bar-color': PARTIAL_LEVEL_COLORS[level] }) as CSSProperties;
     return [
       <LwMetricsCount
         key='exact'
-        value={report.exact_matches}
+        value={exact}
         label='Exact match'
         tooltip='Package name and version found in the catalog.'
         color='exact'
       />,
       <LwMetricsCount
-        key='partial'
-        value={report.partial_matches}
-        label='Partial match'
-        tooltip='Package name found in the catalog, but your specific version is not.'
-        color='partial'
+        key='patch'
+        value={samePatch}
+        label={PARTIAL_LEVEL_LABELS.patch}
+        tooltip='Your version is not in the catalog, but the nearest catalog version matches down to the patch version; only the 4th component differs.'
+        style={levelStyle('patch')}
+      />,
+      <LwMetricsCount
+        key='minor'
+        value={sameMinor}
+        label={PARTIAL_LEVEL_LABELS.minor}
+        tooltip='Your version is not in the catalog, but the nearest catalog version matches the major and minor version; the patch differs.'
+        style={levelStyle('minor')}
       />,
       <LwMetricsCount
         key='none'
-        value={report.unmatched}
+        value={noMatch}
         label='No match'
-        tooltip='Package name is not found in the catalog, or belongs to an unsupported ecosystem. These packages are automatically logged for future catalog consideration.'
+        tooltip='Package name is not found in the catalog, belongs to an unsupported ecosystem, or the nearest catalog version only matches the major version (or not even that). Unmatched packages are automatically logged for future catalog consideration.'
         color='none'
       />,
     ];
-  }, [report]);
-
-  // Inner-donut legend row: Patch / Minor / Major / None with bars matching the ring.
-  const partialLegendItems = useMemo(() => {
-    const breakdown = report ? getPartialBreakdownCounts(report) : null;
-    if (!breakdown) return [];
-    const levels = [
-      {
-        key: 'patch',
-        label: PARTIAL_LEVEL_LABELS.patch,
-        value: breakdown.patch,
-        color: PARTIAL_LEVEL_COLORS.patch,
-        tooltip:
-          'Catalog version matches down to the patch version; only the 4th component differs.',
-      },
-      {
-        key: 'minor',
-        label: PARTIAL_LEVEL_LABELS.minor,
-        value: breakdown.minor,
-        color: PARTIAL_LEVEL_COLORS.minor,
-        tooltip: 'Catalog version matches the major and minor version, but the patch differs.',
-      },
-      {
-        key: 'major',
-        label: PARTIAL_LEVEL_LABELS.major,
-        value: breakdown.major,
-        color: PARTIAL_LEVEL_COLORS.major,
-        tooltip: 'Catalog version matches only the major version.',
-      },
-      {
-        key: 'none',
-        label: PARTIAL_LEVEL_LABELS.none,
-        value: breakdown.none,
-        color: PARTIAL_LEVEL_COLORS.none,
-        tooltip: 'No higher catalog version shares the major.',
-      },
-    ];
-    return levels.map((level) => (
-      <LwMetricsCount
-        key={level.key}
-        value={level.value}
-        label={level.label}
-        tooltip={level.tooltip}
-        style={{ '--lw-metrics-count-bar-color': level.color } as CSSProperties}
-      />
-    ));
   }, [report]);
 
   const stackSeries: LwMetricsStackSeries[] = useMemo(() => {
     if (!stackModel) return [];
     return [
       { id: 'exact', label: 'Exact match', data: stackModel.exactPackages },
-      { id: 'partial', label: 'Partial match', data: stackModel.partialPackages },
+      { id: 'patch', label: PARTIAL_LEVEL_LABELS.patch, data: stackModel.samePatchPackages },
+      { id: 'minor', label: PARTIAL_LEVEL_LABELS.minor, data: stackModel.sameMinorPackages },
       { id: 'none', label: 'No match', data: stackModel.unmatchedPackages },
     ];
   }, [stackModel]);
@@ -230,7 +191,8 @@ const CoverageReport = () => {
   // Drives every CVE surface (summary card, table columns, exports): when the
   // net-delta totals are all zero no package has CVE data worth showing.
   const hasCveData = getTotalCveCount(report.cve_summary) > 0;
-  const inCatalog = report.exact_matches + report.partial_matches;
+  const matchBreakdown = getMatchBreakdown(report);
+  const inCatalog = matchBreakdown.exact + matchBreakdown.samePatch + matchBreakdown.sameMinor;
   const skippedEntries = report.skipped_entries ?? 0;
 
   const handleExport = async (format: ExportFormat, overviewOnly = false) => {
@@ -361,16 +323,13 @@ const CoverageReport = () => {
           <PageChromeSlot style={{ flex: 'none' }}>
             <LwMetricsDonutChart
               data={donutData}
+              colorScale={DONUT_COLOR_SCALE}
               width={donutWidth}
               height={getMatchDonutChartHeight(donutWidth)}
               title={`${percentage}%`}
               subTitle='packages matched'
               ariaDesc='Match summary donut chart'
               getLabel={getDonutLabel}
-              innerData={innerDonutData ?? undefined}
-              innerColorScale={innerDonutColorScale}
-              innerGetLabel={getInnerDonutLabel}
-              innerAriaDesc='Partial match breakdown'
               containerRef={donutContainerRef}
             />
           </PageChromeSlot>
@@ -395,14 +354,6 @@ const CoverageReport = () => {
                     <LwMetricsCountSlots>{matchCountItems}</LwMetricsCountSlots>
                   </LwMetricsCard>
                 </Flex>
-                {partialLegendItems.length > 0 ? (
-                  <Flex direction={{ default: 'column' }} gap={{ default: 'gapSm' }}>
-                    <LwTitle headingLevel='h4'>Partial match breakdown</LwTitle>
-                    <LwMetricsCard>
-                      <LwMetricsCountSlots>{partialLegendItems}</LwMetricsCountSlots>
-                    </LwMetricsCard>
-                  </Flex>
-                ) : null}
               </Flex>
               {hasCveData ? (
                 <Flex direction={{ default: 'column' }} gap={{ default: 'gapMd' }}>

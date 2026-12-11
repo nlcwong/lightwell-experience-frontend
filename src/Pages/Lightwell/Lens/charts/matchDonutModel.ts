@@ -1,19 +1,10 @@
 import type { CompletedCoverageReport } from 'services/Lightwell/CoverageReportsApi';
-import { PARTIAL_LEVEL_COLORS, PARTIAL_LEVEL_LABELS } from './chartTheme';
+import { PARTIAL_LEVEL_LABELS } from './chartTheme';
 
 export const COVERAGE_DONUT_WIDTH = 320;
 export const COVERAGE_DONUT_HEIGHT = 280;
 export const COVERAGE_DONUT_PADDING = { bottom: 10, left: 10, right: 10, top: 10 };
 export const COVERAGE_DONUT_TITLE_LINE_HEIGHT = 1.6;
-
-type MatchCounts = Pick<CompletedCoverageReport, 'exact_matches' | 'partial_matches' | 'total'>;
-
-export const getMatchedPackagePercentage = ({
-  exact_matches,
-  partial_matches,
-  total,
-}: MatchCounts): number =>
-  total > 0 ? Math.round(((exact_matches + partial_matches) / total) * 100) : 0;
 
 export const getMatchDonutChartHeight = (width: number): number =>
   Math.round((width * COVERAGE_DONUT_HEIGHT) / COVERAGE_DONUT_WIDTH);
@@ -23,20 +14,19 @@ export type DonutDatum = {
   y: number;
 };
 
-// Unique keys for the inner ring's transparent padding slices (distinct keys matter:
-// duplicate pie keys scramble Victory's colorScale index mapping).
-const INNER_PAD_KEYS = ['exact-pad', 'unmatched-pad'];
+// --- Match breakdown --------------------------------------------------------------------------
+// Partial matches are no longer a category of their own. A package counts as a match when it is
+// exact, or when the nearest catalog version agrees on major.minor.patch ("Patch version match") or on
+// major.minor ("Minor version match"). "Same major" and "None (different major)" fall into No match.
 
-export const getDonutData = (report: CompletedCoverageReport): DonutDatum[] => [
-  { x: 'Exact match', y: report.exact_matches },
-  { x: 'Partial match', y: report.partial_matches },
-  { x: 'No match', y: report.unmatched },
-];
+export type MatchBreakdown = {
+  exact: number;
+  samePatch: number;
+  sameMinor: number;
+  noMatch: number;
+};
 
-export const getDonutLabel = ({ datum }: { datum: DonutDatum }): string =>
-  `${datum.x}: ${datum.y} packages`;
-
-// --- Nested inner ring: partial-match breakdown (major/minor/patch/none) ---
+// --- Partial-match levels (major/minor/patch/none), used to split the report ---
 
 export type PartialBreakdownCounts = {
   major: number;
@@ -109,39 +99,37 @@ export const getPartialBreakdownCounts = (
 };
 
 /**
- * Inner-ring slices aligned under the outer Partial arc: transparent padding sized
- * to exact/unmatched bookends the four colored partial levels. Inner total equals
- * the outer total so (with padAngle 0) the rings share one angular scale.
+ * Splits the report into Exact / Patch version match / Minor version match / No match. The counts always sum to
+ * the report total: the partial levels that no longer count as a match (same major, different
+ * major) are added to the unmatched count. Older backends that omit
+ * `ecosystem_coverage_percentages` can't split the partials, so they all land in No match.
  */
-export const getInnerDonutData = (report: CompletedCoverageReport): DonutDatum[] | null => {
-  const breakdown = getPartialBreakdownCounts(report);
-  if (!breakdown) {
-    return null;
-  }
-  // Order: Patch → Minor → Major → None, so Patch lands at the outer Exact↔Partial
-  // boundary (first colored wedge) and None borders the No-match arc. Transparent
-  // padding (unique keys) bookends the colored wedges so they align under the Partial arc.
+export const getMatchBreakdown = (report: CompletedCoverageReport): MatchBreakdown => {
+  const partial = getPartialBreakdownCounts(report);
+  const samePatch = partial?.patch ?? 0;
+  const sameMinor = partial?.minor ?? 0;
+  return {
+    exact: report.exact_matches,
+    samePatch,
+    sameMinor,
+    noMatch: report.unmatched + report.partial_matches - samePatch - sameMinor,
+  };
+};
+
+export const getMatchedPackagePercentage = (report: CompletedCoverageReport): number => {
+  const { exact, samePatch, sameMinor } = getMatchBreakdown(report);
+  return report.total > 0 ? Math.round(((exact + samePatch + sameMinor) / report.total) * 100) : 0;
+};
+
+export const getDonutData = (report: CompletedCoverageReport): DonutDatum[] => {
+  const { exact, samePatch, sameMinor, noMatch } = getMatchBreakdown(report);
   return [
-    { x: INNER_PAD_KEYS[0], y: report.exact_matches },
-    { x: PARTIAL_LEVEL_LABELS.patch, y: breakdown.patch },
-    { x: PARTIAL_LEVEL_LABELS.minor, y: breakdown.minor },
-    { x: PARTIAL_LEVEL_LABELS.major, y: breakdown.major },
-    { x: PARTIAL_LEVEL_LABELS.none, y: breakdown.none },
-    { x: INNER_PAD_KEYS[1], y: report.unmatched },
+    { x: 'Exact match', y: exact },
+    { x: PARTIAL_LEVEL_LABELS.patch, y: samePatch },
+    { x: PARTIAL_LEVEL_LABELS.minor, y: sameMinor },
+    { x: 'No match', y: noMatch },
   ];
 };
 
-// Colors map to getInnerDonutData by index (Victory applies colorScale[i] → data[i]);
-// padding is transparent at both ends.
-export const getInnerDonutColorScale = (): string[] => [
-  'transparent',
-  PARTIAL_LEVEL_COLORS.patch,
-  PARTIAL_LEVEL_COLORS.minor,
-  PARTIAL_LEVEL_COLORS.major,
-  PARTIAL_LEVEL_COLORS.none,
-  'transparent',
-];
-
-// No tooltip on the transparent padding segments.
-export const getInnerDonutLabel = ({ datum }: { datum: DonutDatum }): string | null =>
-  INNER_PAD_KEYS.includes(datum.x) ? null : `${datum.x}: ${datum.y} packages`;
+export const getDonutLabel = ({ datum }: { datum: DonutDatum }): string =>
+  `${datum.x}: ${datum.y} packages`;

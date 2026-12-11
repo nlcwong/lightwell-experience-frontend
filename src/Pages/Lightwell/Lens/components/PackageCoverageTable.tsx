@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   Flex,
   FlexItem,
-  Label,
-  LabelColor,
   Pagination,
   ToolbarItem,
   ToolbarItemVariant,
@@ -31,8 +29,9 @@ import {
 import { useCoverageReportPackagesQuery } from 'services/Lightwell/CoverageReportsQueries';
 import { matchFilterOptions, usePackageCoverageTable } from '../hooks/usePackageCoverageTable';
 import type { CoverageReportPackage } from 'services/Lightwell/CoverageReportsApi';
-import { LwButton } from 'kit/components/primitives';
+import { LwButton, LwLabel } from 'kit/components/primitives';
 import PartialMatchDrawer from './PartialMatchDrawer';
+import { getMatchLabel } from '../utils/matchLabel';
 import type { EcosystemInfo } from '../utils/ecosystem';
 import {
   CVE_SEVERITIES,
@@ -46,9 +45,9 @@ type ColumnDef = { name: string; width: ColumnWidth };
 
 const BASE_COLUMNS: ColumnDef[] = [
   { name: 'Package', width: 25 },
-  { name: 'Version', width: 15 },
+  { name: 'Version', width: 10 },
   { name: 'Ecosystem', width: 20 },
-  { name: 'Match', width: 10 },
+  { name: 'Match', width: 15 },
 ];
 
 // Appended only when the report has CVE data; see showCveColumns.
@@ -56,15 +55,6 @@ const CVE_COLUMNS: ColumnDef[] = [
   { name: 'CVE Fixes (net delta)', width: 15 },
   { name: 'CVSS Scores', width: 15 },
 ];
-
-const MATCH_STATUS_LABEL: Record<
-  CoverageReportPackage['match_status'],
-  { text: string; color: LabelColor }
-> = {
-  exact: { text: 'Exact', color: LabelColor.green },
-  partial: { text: 'Partial', color: LabelColor.yellow },
-  none: { text: 'None', color: LabelColor.grey },
-};
 
 const renderCveFixesCell = (pkg: CoverageReportPackage) => {
   if (getTotalCveCount(pkg.cve_count) === 0) {
@@ -196,7 +186,7 @@ const PackageCoverageTable = ({
   }));
 
   const dataViewRows: DataViewTrObject[] = packages.map((pkg: CoverageReportPackage) => {
-    const { text, color } = MATCH_STATUS_LABEL[pkg.match_status];
+    const { text, matchStatus } = getMatchLabel(pkg);
     const supported = ecosystemSupportByName.get(pkg.ecosystem)!;
     return {
       id: `${pkg.ecosystem}-${pkg.name}-${pkg.version}`,
@@ -227,18 +217,18 @@ const PackageCoverageTable = ({
             >
               <span>{pkg.ecosystem}</span>
               {supported ? null : (
-                <Label variant='outline' color={LabelColor.grey} isCompact>
+                <LwLabel variant='outline' color='grey' isCompact>
                   Unsupported
-                </Label>
+                </LwLabel>
               )}
             </Flex>
           ),
         },
         {
           cell: (
-            <Label isCompact color={color}>
+            <LwLabel isCompact matchStatus={matchStatus}>
               {text}
-            </Label>
+            </LwLabel>
           ),
         },
         ...(showCveColumns

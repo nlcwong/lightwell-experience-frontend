@@ -30,7 +30,8 @@ export const lightwellConfig = {
   /**
    * Shared chromatic scales. Paint in `lightwell.config.css`.
    *
-   * - `matchStatus` — Lens donut / MatchSummaryStats (exact / partial / none)
+   * - `matchStatus` — Lens donut / MatchSummaryStats / match labels (exact / partial / none, plus
+   *   the patch / minor levels that count as a match below an exact one)
    * - `stepIcon` — metrics stepper icon fills (includes matchStatus keys + stubs).
    *   Call sites (e.g. Beacon) map domain → a key; the stepper stays generic.
    * - `matchStatusFallback` — unknown-ecosystem bar segments
@@ -40,6 +41,8 @@ export const lightwellConfig = {
       exact: 'var(--lw-color--match-status--exact)',
       partial: 'var(--lw-color--match-status--partial)',
       none: 'var(--lw-color--match-status--none)',
+      patch: 'var(--lw-color--match-status--patch)',
+      minor: 'var(--lw-color--match-status--minor)',
     },
     /**
      * Step icon background palette for `LwMetricsStepper` `steps[].color`.

@@ -22,6 +22,9 @@
   --lw-color--match-status--exact: var(--pf-t--global--border--color--nonstatus--green--default);
   --lw-color--match-status--partial: var(--pf-t--global--border--color--nonstatus--yellow--default);
   --lw-color--match-status--none: var(--pf-t--global--border--color--nonstatus--gray--default);
+  /* Match levels below an exact match: the closer the version, the darker the amber. */
+  --lw-color--match-status--patch: var(--pf-t--chart--color--yellow--400, #73480b);
+  --lw-color--match-status--minor: var(--pf-t--chart--color--yellow--100, #dca614);
 
   /* Step-icon stubs — distinct fills for call-site overrides (e.g. Beacon pipeline). */
   --lw-color--step-icon--blue: var(--pf-t--global--border--color--nonstatus--blue--default);

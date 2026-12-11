@@ -3,7 +3,11 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import type { AsyncState } from '@redhat-cloud-services/types';
 
 import type { CoverageMatchStatus } from 'services/Lightwell/CoverageReportsApi';
-import { MATCH_STATUS_COLORS } from '../charts/chartTheme';
+import {
+  MATCH_STATUS_COLORS,
+  PARTIAL_LEVEL_COLORS,
+  PARTIAL_LEVEL_LABELS,
+} from '../charts/chartTheme';
 import { t_global_color_nonstatus_gray_default } from '@patternfly/react-tokens/dist/esm/t_global_color_nonstatus_gray_default';
 import { t_global_color_nonstatus_green_default } from '@patternfly/react-tokens/dist/esm/t_global_color_nonstatus_green_default';
 import { t_global_color_nonstatus_yellow_default } from '@patternfly/react-tokens/dist/esm/t_global_color_nonstatus_yellow_default';
@@ -13,7 +17,11 @@ import { t_global_icon_color_severity_minor_default } from '@patternfly/react-to
 import { t_global_icon_color_severity_moderate_default } from '@patternfly/react-tokens/dist/esm/t_global_icon_color_severity_moderate_default';
 import MatchDonutChart from '../charts/MatchDonutChart';
 import EcosystemBarChart from '../charts/EcosystemBarChart';
-import { getMatchDonutChartHeight, getMatchedPackagePercentage } from '../charts/matchDonutModel';
+import {
+  getMatchBreakdown,
+  getMatchDonutChartHeight,
+  getMatchedPackagePercentage,
+} from '../charts/matchDonutModel';
 import { getEcosystemBarChartHeight } from '../charts/ecosystemBarModel';
 import {
   CVE_SEVERITIES,
@@ -60,12 +68,6 @@ const PDF_DONUT_WIDTH = 180;
 const PDF_DONUT_HEIGHT = getMatchDonutChartHeight(PDF_DONUT_WIDTH);
 const PDF_BAR_CHART_WIDTH = 700;
 
-const STAT_COLORS: Record<CoverageMatchStatus, string> = {
-  exact: MATCH_STATUS_COLORS.exact,
-  partial: MATCH_STATUS_COLORS.partial,
-  none: MATCH_STATUS_COLORS.none,
-};
-
 const CVE_BAR_COLORS: Record<CveSeverity, string> = {
   critical: t_global_icon_color_severity_critical_default.value,
   important: t_global_icon_color_severity_important_default.value,
@@ -77,6 +79,9 @@ const CoveragePdfTemplate = ({ asyncData, additionalData }: CoveragePdfTemplateP
   const { data } = asyncData;
   const packages = data?.packages ?? [];
   const report = data?.report ?? null;
+  const matchBreakdown = report
+    ? getMatchBreakdown(report)
+    : { exact: 0, samePatch: 0, sameMinor: 0, noMatch: 0 };
   const filename = additionalData?.filename;
   const generatedAt = additionalData?.generatedAt;
   const includeSummary = additionalData?.includeSummary !== false && !!report;
@@ -254,23 +259,29 @@ const CoveragePdfTemplate = ({ asyncData, additionalData }: CoveragePdfTemplateP
                 <div className='coverage-pdf-stats'>
                   {[
                     {
-                      value: report.exact_matches,
+                      value: matchBreakdown.exact,
                       label: 'Exact match',
-                      color: 'exact' as const,
+                      color: MATCH_STATUS_COLORS.exact,
                     },
                     {
-                      value: report.partial_matches,
-                      label: 'Partial match',
-                      color: 'partial' as const,
+                      value: matchBreakdown.samePatch,
+                      label: PARTIAL_LEVEL_LABELS.patch,
+                      color: PARTIAL_LEVEL_COLORS.patch,
                     },
-                    { value: report.unmatched, label: 'No match', color: 'none' as const },
+                    {
+                      value: matchBreakdown.sameMinor,
+                      label: PARTIAL_LEVEL_LABELS.minor,
+                      color: PARTIAL_LEVEL_COLORS.minor,
+                    },
+                    {
+                      value: matchBreakdown.noMatch,
+                      label: 'No match',
+                      color: MATCH_STATUS_COLORS.none,
+                    },
                   ].map(({ value, label, color }) => (
                     <div key={label} className='coverage-pdf-stat'>
                       <div className='coverage-pdf-stat-value'>{value}</div>
-                      <span
-                        className='coverage-pdf-stat-bar'
-                        style={{ backgroundColor: STAT_COLORS[color] }}
-                      />
+                      <span className='coverage-pdf-stat-bar' style={{ backgroundColor: color }} />
                       <div className='coverage-pdf-stat-label'>{label}</div>
                     </div>
                   ))}
@@ -306,8 +317,10 @@ const CoveragePdfTemplate = ({ asyncData, additionalData }: CoveragePdfTemplateP
               Packages by ecosystem
             </Title>
             <Content component='p' className='coverage-pdf-ecosystem-subtitle'>
-              <strong>{report.exact_matches + report.partial_matches}</strong> of{' '}
-              <strong>{report.total}</strong> packages found in the Lightwell Network catalog.
+              <strong>
+                {matchBreakdown.exact + matchBreakdown.samePatch + matchBreakdown.sameMinor}
+              </strong>{' '}
+              of <strong>{report.total}</strong> packages found in the Lightwell Network catalog.
             </Content>
             <div className='coverage-pdf-ecosystem-chart'>
               <EcosystemBarChart

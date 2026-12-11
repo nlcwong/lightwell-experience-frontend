@@ -1,20 +1,17 @@
 import { chart_color_purple_100 } from '@patternfly/react-tokens/dist/esm/chart_color_purple_100';
+import { chart_color_purple_200 } from '@patternfly/react-tokens/dist/esm/chart_color_purple_200';
 import { chart_color_purple_300 } from '@patternfly/react-tokens/dist/esm/chart_color_purple_300';
 import { chart_donut_label_subtitle_Fill } from '@patternfly/react-tokens/dist/esm/chart_donut_label_subtitle_Fill';
 import { chart_donut_label_title_Fill } from '@patternfly/react-tokens/dist/esm/chart_donut_label_title_Fill';
 import { chart_global_FontSize_2xl } from '@patternfly/react-tokens/dist/esm/chart_global_FontSize_2xl';
 import { chart_global_FontSize_sm } from '@patternfly/react-tokens/dist/esm/chart_global_FontSize_sm';
-import { t_chart_color_yellow_100 } from '@patternfly/react-tokens/dist/esm/t_chart_color_yellow_100';
-import { t_chart_color_yellow_200 } from '@patternfly/react-tokens/dist/esm/t_chart_color_yellow_200';
-import { t_chart_color_yellow_300 } from '@patternfly/react-tokens/dist/esm/t_chart_color_yellow_300';
-import { t_chart_color_yellow_400 } from '@patternfly/react-tokens/dist/esm/t_chart_color_yellow_400';
 import { t_global_border_color_nonstatus_gray_default } from '@patternfly/react-tokens/dist/esm/t_global_border_color_nonstatus_gray_default';
 import { t_global_border_color_nonstatus_green_default } from '@patternfly/react-tokens/dist/esm/t_global_border_color_nonstatus_green_default';
 import { t_global_border_color_nonstatus_yellow_default } from '@patternfly/react-tokens/dist/esm/t_global_border_color_nonstatus_yellow_default';
 import { t_global_font_weight_body_default } from '@patternfly/react-tokens/dist/esm/t_global_font_weight_body_default';
 import type { CSSProperties } from 'react';
 
-import type { CoverageMatchStatus } from 'services/Lightwell/CoverageReportsApi';
+import { lightwellConfig } from 'kit/lightwell.config';
 import { LIGHTWELL_ECOSYSTEM_KEY_BY_LABEL } from '../utils/ecosystem';
 
 // Shared
@@ -31,27 +28,21 @@ export const UNMATCHED_FILL = MATCH_STATUS_COLORS.none;
 
 export type MatchStatusColorKey = keyof typeof MATCH_STATUS_COLORS;
 
-// Partial-match sub-level scale for the donut's nested inner ring: a single-hue
-// amber→gold ramp from PF's current chart-yellow tokens (`--pf-t--chart--color--
-// yellow--*`). In this family lightness goes 100 = light (#dca614) → 400 = dark
-// (#73480b), so Patch = 400 (dark, closest match) fades to None = 100 (gold, loosest).
+// "Patch version match" / "Minor version match" match levels (what used to be the partial match). Two clearly
+// separated steps of PF's chart-yellow family (`--pf-t--chart--color--yellow--*`, where
+// 100 = light gold #dca614 and 400 = dark amber #73480b): the closer match is the darker one.
 export const PARTIAL_LEVEL_COLORS = {
-  patch: t_chart_color_yellow_400.var, // #73480b dark amber (closest match)
-  minor: t_chart_color_yellow_300.var, // #96640f
-  major: t_chart_color_yellow_200.var, // #b98412
-  none: t_chart_color_yellow_100.var, // #dca614 gold (loosest)
+  patch: lightwellConfig.colors.matchStatus.patch, // dark amber (closest match)
+  minor: lightwellConfig.colors.matchStatus.minor, // gold
 } as const;
 
 export type PartialLevelColorKey = keyof typeof PARTIAL_LEVEL_COLORS;
 
-// Display labels for the partial-match sub-levels. Single source of truth shared by
-// the donut inner ring, the Summary legend, and the ecosystem bar tooltip so the
-// names/order can't drift between them.
+// Display labels for the match levels. Single source of truth shared by the donut, the count
+// cells, and the ecosystem bar so the names/order can't drift between them.
 export const PARTIAL_LEVEL_LABELS = {
-  patch: 'Same patch',
-  minor: 'Same minor',
-  major: 'Same major',
-  none: 'None (different major)',
+  patch: 'Patch version match',
+  minor: 'Minor version match',
 } as const;
 
 // Bar chart
@@ -71,23 +62,27 @@ export const COUNT_AXIS_STYLE = {
 // https://github.com/content-services/content-sources-backend/blob/fea90711c14c715cae6ad9b13cfb397e3d2807a2/pkg/coverage/parser/parser.go#L11
 const ECOSYSTEM_BAR_FALLBACK_COLORS = {
   exact: chart_color_purple_300.var,
-  partial: chart_color_purple_100.var,
+  patch: chart_color_purple_200.var,
+  minor: chart_color_purple_100.var,
 };
 
-export const getEcosystemMatchColor = (
-  ecosystem: string,
-  matchStatus: Exclude<CoverageMatchStatus, 'none'>,
-): string => {
+// Bar segments are a shade of the ecosystem's own brand color (styles/lightwell-coverage-charts.scss),
+// separate from the donut/legend colors: exact = the brand, then lighter for Patch version match, lighter
+// again for Minor version match.
+export type EcosystemMatchLevel = keyof typeof ECOSYSTEM_BAR_FALLBACK_COLORS;
+
+export const getEcosystemMatchColor = (ecosystem: string, level: EcosystemMatchLevel): string => {
   const key = LIGHTWELL_ECOSYSTEM_KEY_BY_LABEL.get(ecosystem);
-  if (!key) return ECOSYSTEM_BAR_FALLBACK_COLORS[matchStatus];
-  return `var(--lw-color-${key}-${matchStatus})`;
+  if (!key) return ECOSYSTEM_BAR_FALLBACK_COLORS[level];
+  return `var(--lw-color-${key}-${level})`;
 };
 
 // Donut chart
 
 export const DONUT_COLOR_SCALE = [
   MATCH_STATUS_COLORS.exact,
-  MATCH_STATUS_COLORS.partial,
+  PARTIAL_LEVEL_COLORS.patch,
+  PARTIAL_LEVEL_COLORS.minor,
   MATCH_STATUS_COLORS.none,
 ];
 

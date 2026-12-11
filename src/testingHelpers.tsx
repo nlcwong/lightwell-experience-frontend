@@ -285,6 +285,19 @@ export const defaultCoverageReportItem: CompletedCoverageReport = {
       total: 15,
     },
   ],
+  ecosystem_coverage_percentages: [
+    { ecosystem: 'Java', exact: 60, major: 0, minor: 8, patch: 12, none: 0, no_coverage: 20 },
+    {
+      ecosystem: 'Python',
+      exact: 57.1,
+      major: 0,
+      minor: 5.7,
+      patch: 8.6,
+      none: 0,
+      no_coverage: 28.6,
+    },
+    { ecosystem: 'JavaScript', exact: 0, major: 0, minor: 0, patch: 0, none: 0, no_coverage: 100 },
+  ],
 };
 
 export const defaultCoverageReportPackagesItem: CoverageReportPackage[] = [
@@ -303,6 +316,7 @@ export const defaultCoverageReportPackagesItem: CoverageReportPackage[] = [
     ecosystem: 'Python',
     covered: true,
     match_status: 'partial',
+    match_segment: 'patch',
     cve_count: { critical: 0, important: 0, moderate: 0, low: 0 },
   },
   {

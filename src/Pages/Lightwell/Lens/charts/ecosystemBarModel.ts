@@ -1,7 +1,11 @@
-import { getEcosystemMatchColor, PARTIAL_LEVEL_LABELS, UNMATCHED_FILL } from './chartTheme';
+import {
+  getEcosystemMatchColor,
+  PARTIAL_LEVEL_LABELS,
+  UNMATCHED_FILL,
+  type EcosystemMatchLevel,
+} from './chartTheme';
 import type {
   CompletedCoverageReport,
-  CoverageMatchStatus,
   EcosystemCoveragePercentages,
   EcosystemCoverageSummary,
 } from 'services/Lightwell/CoverageReportsApi';
@@ -15,19 +19,22 @@ export type EcosystemBarDatum = {
   y: number;
   fill: string;
   supported: boolean;
-  // Extra tooltip line (partial series only): the major/minor/patch/none breakdown.
+  // Optional extra tooltip line (rendered by the kit stack chart).
   tooltipDetail?: string;
 };
 
+export type EcosystemChartLegendId = 'exact' | 'patch' | 'minor' | 'none';
+
 export type EcosystemChartLegendItem = {
-  id: CoverageMatchStatus;
+  id: EcosystemChartLegendId;
   label: string;
   fills: string[];
 };
 
 type EcosystemChartModel = {
   exactPackages: EcosystemBarDatum[];
-  partialPackages: EcosystemBarDatum[];
+  samePatchPackages: EcosystemBarDatum[];
+  sameMinorPackages: EcosystemBarDatum[];
   unmatchedPackages: EcosystemBarDatum[];
 };
 
@@ -44,9 +51,9 @@ export const orderSummaries = (summaries: EcosystemCoverageSummary[]): Ecosystem
   });
 
 const getSeriesFill =
-  (matchStatus: Exclude<CoverageMatchStatus, 'none'>) =>
+  (level: EcosystemMatchLevel) =>
   (eco: EcosystemCoverageSummary): string =>
-    eco.supported ? getEcosystemMatchColor(eco.ecosystem, matchStatus) : UNMATCHED_FILL;
+    eco.supported ? getEcosystemMatchColor(eco.ecosystem, level) : UNMATCHED_FILL;
 
 const toBarSeries = (
   summaries: EcosystemCoverageSummary[],
@@ -60,20 +67,20 @@ const toBarSeries = (
     supported: eco.supported,
   }));
 
-// Whole number when integral, else one decimal (20 -> "20", 7.7 -> "7.7").
-const formatPct = (value: number): string => `${Math.round(value * 10) / 10}`;
-
-// Partial-segment tooltip breakdown (LWLP-6123): one level per line as
-// "<label>: <count> (<pct>%)", in the donut's order (patch → minor → major → none),
-// using the shared PARTIAL_LEVEL_LABELS. Count = pct × the ecosystem's total.
-export const formatPartialBreakdown = (
-  pct: EcosystemCoveragePercentages,
-  ecosystemTotal: number,
-): string => {
-  const count = (value: number): number => Math.round((value / 100) * ecosystemTotal);
-  const line = (key: 'patch' | 'minor' | 'major' | 'none'): string =>
-    `${PARTIAL_LEVEL_LABELS[key]}: ${count(pct[key])} (${formatPct(pct[key])}%)`;
-  return [line('patch'), line('minor'), line('major'), line('none')].join('\n');
+// Per-ecosystem counts for the four categories. Patch version match / Minor version match come from the ecosystem's
+// percentages (pct × total); everything else that is not exact lands in No match, so the four
+// counts always sum to the ecosystem total. Without percentages (older backends) no package
+// can be placed in Patch version match / Minor version match.
+const getEcosystemBreakdown = (
+  eco: EcosystemCoverageSummary,
+  pct: EcosystemCoveragePercentages | undefined,
+) => {
+  const nonExact = eco.partial_matches + eco.unmatched;
+  const samePatch = pct ? Math.min(Math.round((pct.patch / 100) * eco.total), nonExact) : 0;
+  const sameMinor = pct
+    ? Math.min(Math.round((pct.minor / 100) * eco.total), nonExact - samePatch)
+    : 0;
+  return { samePatch, sameMinor, noMatch: nonExact - samePatch - sameMinor };
 };
 
 export const getEcosystemChartModel = (report: CompletedCoverageReport): EcosystemChartModel => {
@@ -81,29 +88,27 @@ export const getEcosystemChartModel = (report: CompletedCoverageReport): Ecosyst
   const percentagesByEcosystem = new Map(
     (report.ecosystem_coverage_percentages ?? []).map((pct) => [pct.ecosystem, pct]),
   );
-  const totalByEcosystem = new Map(summaries.map((eco) => [eco.ecosystem, eco.total]));
-
-  // Attach the partial breakdown to each partial bar when percentages are present.
-  const partialPackages = toBarSeries(
-    summaries,
-    (eco) => eco.partial_matches,
-    getSeriesFill('partial'),
-  ).map((datum) => {
-    const pct = percentagesByEcosystem.get(datum.x);
-    return pct
-      ? {
-          ...datum,
-          tooltipDetail: formatPartialBreakdown(pct, totalByEcosystem.get(datum.x) ?? 0),
-        }
-      : datum;
-  });
-
+  const breakdownByEcosystem = new Map(
+    summaries.map((eco) => [
+      eco.ecosystem,
+      getEcosystemBreakdown(eco, percentagesByEcosystem.get(eco.ecosystem)),
+    ]),
+  );
   return {
     exactPackages: toBarSeries(summaries, (eco) => eco.exact_matches, getSeriesFill('exact')),
-    partialPackages,
+    samePatchPackages: toBarSeries(
+      summaries,
+      (eco) => breakdownByEcosystem.get(eco.ecosystem)?.samePatch ?? 0,
+      getSeriesFill('patch'),
+    ),
+    sameMinorPackages: toBarSeries(
+      summaries,
+      (eco) => breakdownByEcosystem.get(eco.ecosystem)?.sameMinor ?? 0,
+      getSeriesFill('minor'),
+    ),
     unmatchedPackages: toBarSeries(
       summaries,
-      (eco) => eco.unmatched,
+      (eco) => breakdownByEcosystem.get(eco.ecosystem)?.noMatch ?? 0,
       () => UNMATCHED_FILL,
     ),
   };
@@ -119,9 +124,14 @@ export const getLegendItems = (model: EcosystemChartModel): EcosystemChartLegend
     fills: model.exactPackages.map((bar) => bar.fill),
   },
   {
-    id: 'partial',
-    label: 'Partial match',
-    fills: model.partialPackages.map((bar) => bar.fill),
+    id: 'patch',
+    label: PARTIAL_LEVEL_LABELS.patch,
+    fills: model.samePatchPackages.map((bar) => bar.fill),
+  },
+  {
+    id: 'minor',
+    label: PARTIAL_LEVEL_LABELS.minor,
+    fills: model.sameMinorPackages.map((bar) => bar.fill),
   },
   {
     id: 'none',
@@ -140,7 +150,8 @@ export const getEcosystemChartA11yTable = (model: EcosystemChartModel): Ecosyste
 
   const seriesByLegendId = {
     exact: model.exactPackages,
-    partial: model.partialPackages,
+    patch: model.samePatchPackages,
+    minor: model.sameMinorPackages,
     none: model.unmatchedPackages,
   };
 

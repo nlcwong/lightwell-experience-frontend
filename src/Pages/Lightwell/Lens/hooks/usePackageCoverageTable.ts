@@ -9,8 +9,10 @@ import { EcosystemInfo } from '../utils/ecosystem';
 
 export const matchFilterOptions: DataViewFilterOption[] = [
   { label: 'Exact', value: 'exact' },
-  { label: 'Partial', value: 'partial' },
-  { label: 'None', value: 'none' },
+  // The backend filters on its own statuses, not on the version level, so these name what is
+  // searched: 'Partial' packages show as Patch version match / Minor version match / No match in the Match column.
+  { label: 'Partial (version differs)', value: 'partial' },
+  { label: 'Not in catalog', value: 'none' },
 ];
 
 const initialFilters: CoverageReportPackageFilters = {

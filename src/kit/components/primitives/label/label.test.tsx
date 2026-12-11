@@ -79,3 +79,26 @@ it('becomes a button that opens its popover when popover content is provided', a
   expect(await screen.findByText('Popover title')).toBeInTheDocument();
   expect(screen.getByText('Popover body')).toBeInTheDocument();
 });
+
+it.each([
+  ['exact', 'lw-c-label--match-exact'],
+  ['patch', 'lw-c-label--match-patch'],
+  ['minor', 'lw-c-label--match-minor'],
+  ['none', 'lw-c-label--match-none'],
+] as const)('maps the %s match status to its class on the host', (matchStatus, className) => {
+  render(<LwLabel matchStatus={matchStatus}>Match</LwLabel>);
+
+  const host = getHost('Match');
+  expect(host).toHaveClass('lw-c-label');
+  expect(host).toHaveClass(className);
+});
+
+it('keeps the call-site className alongside the match status class', () => {
+  render(
+    <LwLabel matchStatus='patch' className='call-site'>
+      Both
+    </LwLabel>,
+  );
+
+  expect(getHost('Both')).toHaveClass('lw-c-label--match-patch', 'call-site');
+});

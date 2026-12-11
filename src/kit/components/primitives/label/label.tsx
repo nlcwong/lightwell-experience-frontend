@@ -23,7 +23,15 @@ const LW_LABEL_STATUS_PROPS: Record<
   predisclosure: { color: 'orange' },
 };
 
+/**
+ * Lens match levels a label can present. Pages pass the domain status; the kit owns the paint
+ * (`label.css` reads the `--lw-color--match-status--*` scale, the same one the Lens donut uses).
+ */
+export type LwLabelMatchStatus = 'exact' | 'patch' | 'minor' | 'none';
+
 type LwLabelOwnedProps = {
+  /** Lens match level — fills the label with that level's match-status color. */
+  matchStatus?: LwLabelMatchStatus;
   /** Lightwell status — maps to PF `color` / `variant` / `icon`. Call-site PF props still win. */
   status?: LwLabelStatus;
   /**
@@ -50,12 +58,16 @@ const noop = () => undefined;
  * Other PF props (`isCompact`, …) pass through and win over the status map.
  * Defaults live in `components.config.ts` → `componentsConfig.label`.
  */
-export function LwLabel({ status, popover, className, ...rest }: LwLabelProps) {
+export function LwLabel({ status, matchStatus, popover, className, ...rest }: LwLabelProps) {
   const labelProps = mergeComponentProps(
     { ...getLwLabelDefaults(), ...(status ? LW_LABEL_STATUS_PROPS[status] : {}) },
     {
       ...rest,
-      className: mergeClassNames('lw-c-label', className),
+      className: mergeClassNames(
+        'lw-c-label',
+        matchStatus && `lw-c-label--match-${matchStatus}`,
+        className,
+      ),
     },
   );
 

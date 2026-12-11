@@ -1,4 +1,4 @@
-import { formatPartialBreakdown, getEcosystemChartModel } from './ecosystemBarModel';
+import { getEcosystemChartModel } from './ecosystemBarModel';
 import type {
   CompletedCoverageReport,
   EcosystemCoveragePercentages,
@@ -37,48 +37,75 @@ const makeReport = (percentages?: EcosystemCoveragePercentages[]): CompletedCove
   ...(percentages ? { ecosystem_coverage_percentages: percentages } : {}),
 });
 
-describe('formatPartialBreakdown', () => {
-  it('lists Same patch/Minor/Major, None (different major) with count (pct%) in donut order', () => {
-    // Java total 5: patch/minor/none = 20% = 1 pkg each, major 0% = 0.
-    expect(formatPartialBreakdown(javaPct, 5)).toBe(
-      'Same patch: 1 (20%)\nSame minor: 1 (20%)\nSame major: 0 (0%)\nNone (different major): 1 (20%)',
-    );
+describe('getEcosystemChartModel', () => {
+  it('splits the ecosystem into exact / Patch version match / Minor version match / No match', () => {
+    // Java total 5: exact 1, patch 20% = 1, minor 20% = 1, the rest (partial none + unmatched) = 2.
+    const model = getEcosystemChartModel(makeReport([javaPct]));
+
+    expect(model.exactPackages[0].y).toBe(1);
+    expect(model.samePatchPackages[0].y).toBe(1);
+    expect(model.sameMinorPackages[0].y).toBe(1);
+    expect(model.unmatchedPackages[0].y).toBe(2);
   });
 
-  it('keeps one decimal only when needed and derives counts from the total', () => {
-    expect(
-      formatPartialBreakdown(
-        {
-          ecosystem: 'Java',
-          exact: 69.2,
-          major: 1.6,
-          minor: 4.6,
-          patch: 7.7,
-          none: 3.1,
-          no_coverage: 13.8,
-        },
-        1000,
-      ),
-    ).toBe(
-      'Same patch: 77 (7.7%)\nSame minor: 46 (4.6%)\nSame major: 16 (1.6%)\nNone (different major): 31 (3.1%)',
-    );
+  it('keeps the four series summing to the ecosystem total', () => {
+    const model = getEcosystemChartModel(makeReport([javaPct]));
+    const total =
+      model.exactPackages[0].y +
+      model.samePatchPackages[0].y +
+      model.sameMinorPackages[0].y +
+      model.unmatchedPackages[0].y;
+
+    expect(total).toBe(5);
+  });
+
+  it('puts every non-exact package in No match when percentages are absent', () => {
+    const model = getEcosystemChartModel(makeReport());
+
+    expect(model.samePatchPackages[0].y).toBe(0);
+    expect(model.sameMinorPackages[0].y).toBe(0);
+    expect(model.unmatchedPackages[0].y).toBe(4);
   });
 });
 
-describe('getEcosystemChartModel', () => {
-  it('attaches the partial breakdown to the partial series only', () => {
+describe('getEcosystemChartModel fills', () => {
+  it('colors each level as a shade of the ecosystem brand, not the donut colors', () => {
     const model = getEcosystemChartModel(makeReport([javaPct]));
 
-    expect(model.partialPackages[0].tooltipDetail).toBe(
-      'Same patch: 1 (20%)\nSame minor: 1 (20%)\nSame major: 0 (0%)\nNone (different major): 1 (20%)',
-    );
-    expect(model.exactPackages[0].tooltipDetail).toBeUndefined();
-    expect(model.unmatchedPackages[0].tooltipDetail).toBeUndefined();
+    expect(model.exactPackages[0].fill).toBe('var(--lw-color-java-exact)');
+    expect(model.samePatchPackages[0].fill).toBe('var(--lw-color-java-patch)');
+    expect(model.sameMinorPackages[0].fill).toBe('var(--lw-color-java-minor)');
   });
 
-  it('leaves tooltipDetail undefined when percentages are absent', () => {
-    const model = getEcosystemChartModel(makeReport());
+  it('uses the purple fallbacks for ecosystems with no brand color and gray when unsupported', () => {
+    const report = makeReport();
+    report.ecosystem_coverage_summary = [
+      {
+        ecosystem: 'Ruby',
+        supported: true,
+        total: 2,
+        exact_matches: 1,
+        partial_matches: 1,
+        unmatched: 0,
+      },
+      {
+        ecosystem: 'Go',
+        supported: false,
+        total: 1,
+        exact_matches: 0,
+        partial_matches: 0,
+        unmatched: 1,
+      },
+    ];
+    const model = getEcosystemChartModel(report);
+    const byName = (series: { x: string; fill: string }[], x: string) =>
+      series.find((bar) => bar.x === x)!.fill;
 
-    expect(model.partialPackages[0].tooltipDetail).toBeUndefined();
+    expect(byName(model.samePatchPackages, 'Ruby')).toMatch(/purple/);
+    expect(byName(model.sameMinorPackages, 'Ruby')).toMatch(/purple/);
+    expect(byName(model.samePatchPackages, 'Ruby')).not.toBe(
+      byName(model.sameMinorPackages, 'Ruby'),
+    );
+    expect(byName(model.samePatchPackages, 'Go')).toBe(byName(model.unmatchedPackages, 'Go'));
   });
 });

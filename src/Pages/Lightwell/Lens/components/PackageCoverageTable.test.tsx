@@ -98,8 +98,14 @@ describe('PackageCoverageTable', () => {
     expect(screen.getByText('JavaScript')).toBeInTheDocument();
 
     expect(screen.getByText('Exact')).toBeInTheDocument();
-    expect(screen.getByText('Partial')).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.getByText('Patch version match')).toBeInTheDocument();
+    expect(screen.getByText('No match')).toBeInTheDocument();
+
+    // Each label carries its match level so it paints the same color as the donut slice.
+    const host = (text: string) => screen.getByText(text).closest('.pf-v6-c-label');
+    expect(host('Exact')).toHaveClass('lw-c-label--match-exact');
+    expect(host('Patch version match')).toHaveClass('lw-c-label--match-patch');
+    expect(host('No match')).toHaveClass('lw-c-label--match-none');
   });
 
   it('labels unsupported ecosystems in package rows', () => {

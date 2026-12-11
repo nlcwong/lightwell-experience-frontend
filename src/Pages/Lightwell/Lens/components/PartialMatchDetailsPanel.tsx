@@ -12,6 +12,7 @@ import {
 } from '@patternfly/react-core';
 
 import { LwContent, LwLabel, LwList, LwTitle } from 'kit/components/primitives';
+import { getMatchLabel } from '../utils/matchLabel';
 import type { CoverageReportPackage, MatchSegment } from 'services/Lightwell/CoverageReportsApi';
 
 const PARTIAL_MATCH_DRAWER_TITLE_ID = 'lightwell-partial-match-drawer-title';
@@ -34,6 +35,7 @@ const PartialMatchDetailsPanel = ({ pkg, onClose }: PartialMatchDetailsPanelProp
   const availableVersions = pkg.lightwell_versions ?? [];
   const nearest = pkg.nearest_higher_version;
   const segment = pkg.match_segment ?? 'none';
+  const matchLabel = getMatchLabel(pkg);
 
   return (
     <DrawerPanelContent
@@ -61,8 +63,8 @@ const PartialMatchDetailsPanel = ({ pkg, onClose }: PartialMatchDetailsPanelProp
           <LwLabel isCompact color='grey' variant='outline'>
             {pkg.ecosystem}
           </LwLabel>
-          <LwLabel isCompact color='yellow'>
-            Partial
+          <LwLabel isCompact matchStatus={matchLabel.matchStatus}>
+            {matchLabel.text}
           </LwLabel>
         </Flex>
         <DrawerActions>

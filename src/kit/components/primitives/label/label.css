@@ -1,3 +1,30 @@
 /* LwLabel — kit primitive, co-located CSS (plain .css; no layers yet).
  * Root host is PatternFly `Label` — lw-c-label merges onto that node (logic harness, not a wrap).
  */
+
+/* Lens match levels (`matchStatus` prop). Fill = the shared match-status scale in
+ * lightwell.config.css, so a label reads the same color as its donut slice. Text color is paired
+ * per fill; the amber is the only dark fill. Explicit classes — no situational selectors. */
+.lw-c-label--match-exact,
+.lw-c-label--match-patch,
+.lw-c-label--match-minor,
+.lw-c-label--match-none {
+  --pf-v6-c-label--Color: var(--pf-t--global--text--color--regular);
+}
+
+.lw-c-label--match-exact {
+  --pf-v6-c-label--BackgroundColor: var(--lw-color--match-status--exact);
+}
+
+.lw-c-label--match-patch {
+  --pf-v6-c-label--BackgroundColor: var(--lw-color--match-status--patch);
+  --pf-v6-c-label--Color: var(--pf-t--global--text--color--inverse);
+}
+
+.lw-c-label--match-minor {
+  --pf-v6-c-label--BackgroundColor: var(--lw-color--match-status--minor);
+}
+
+.lw-c-label--match-none {
+  --pf-v6-c-label--BackgroundColor: var(--lw-color--match-status--none);
+}

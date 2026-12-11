@@ -15,6 +15,7 @@ import {
   ECOSYSTEM_BAR_LEGEND_SWATCH_SIZE,
   ECOSYSTEM_CHART_DOMAIN_PADDING,
   ECOSYSTEM_CHART_PADDING,
+  PARTIAL_LEVEL_LABELS,
 } from './chartTheme';
 import {
   formatIntegerTicks,
@@ -129,7 +130,7 @@ const EcosystemBarChart = (props: EcosystemBarChartProps) => {
   const containerRef = isPdf ? undefined : props.containerRef;
 
   const model = useMemo(() => getEcosystemChartModel(report), [report]);
-  const { exactPackages, partialPackages, unmatchedPackages } = model;
+  const { exactPackages, samePatchPackages, sameMinorPackages, unmatchedPackages } = model;
 
   const plot = (
     <div ref={containerRef} aria-hidden style={isPdf ? undefined : { width: '100%' }}>
@@ -157,11 +158,18 @@ const EcosystemBarChart = (props: EcosystemBarChartProps) => {
               {...(showTooltips ? getBarTooltipProps('Exact match') : {})}
             />
           )}
-          {hasBarData(partialPackages) && (
+          {hasBarData(samePatchPackages) && (
             <ChartBar
-              data={partialPackages.filter(({ y }) => y > 0)}
+              data={samePatchPackages.filter(({ y }) => y > 0)}
               style={BAR_STYLE}
-              {...(showTooltips ? getBarTooltipProps('Partial match') : {})}
+              {...(showTooltips ? getBarTooltipProps(PARTIAL_LEVEL_LABELS.patch) : {})}
+            />
+          )}
+          {hasBarData(sameMinorPackages) && (
+            <ChartBar
+              data={sameMinorPackages.filter(({ y }) => y > 0)}
+              style={BAR_STYLE}
+              {...(showTooltips ? getBarTooltipProps(PARTIAL_LEVEL_LABELS.minor) : {})}
             />
           )}
           {hasBarData(unmatchedPackages) && (

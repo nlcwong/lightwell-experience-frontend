@@ -1,7 +1,7 @@
 import {
-  getInnerDonutColorScale,
-  getInnerDonutData,
-  getInnerDonutLabel,
+  getDonutData,
+  getMatchBreakdown,
+  getMatchedPackagePercentage,
   getPartialBreakdownCounts,
 } from './matchDonutModel';
 import type {
@@ -99,47 +99,56 @@ describe('getPartialBreakdownCounts', () => {
   });
 });
 
-describe('getInnerDonutData', () => {
-  it('returns null when percentages are absent', () => {
-    expect(getInnerDonutData(makeReport())).toBeNull();
+describe('getMatchBreakdown', () => {
+  it('keeps Patch version match / Minor version match as matches and folds the other partial levels into No match', () => {
+    // Java total 5: exact 1, partial 3 (patch 1, minor 1, none 1), unmatched 1.
+    expect(getMatchBreakdown(makeReport({ percentages: [javaPct] }))).toEqual({
+      exact: 1,
+      samePatch: 1,
+      sameMinor: 1,
+      noMatch: 2, // 1 unmatched + the partial "none" package
+    });
   });
 
-  it('bookends the colored partial levels with transparent padding and matches the outer total', () => {
-    const data = getInnerDonutData(makeReport({ percentages: [javaPct] }))!;
+  it('always sums to the report total', () => {
+    const { exact, samePatch, sameMinor, noMatch } = getMatchBreakdown(
+      makeReport({ percentages: [javaPct] }),
+    );
+    expect(exact + samePatch + sameMinor + noMatch).toBe(5);
+  });
 
-    // [exact-pad, Same patch, Same minor, Same major, None (different major), unmatched-pad].
-    expect(data).toHaveLength(6);
-    expect(data[0]).toEqual({ x: 'exact-pad', y: 1 });
-    expect(data[5]).toEqual({ x: 'unmatched-pad', y: 1 });
-    expect(data.map((d) => d.x)).toEqual([
-      'exact-pad',
-      'Same patch',
-      'Same minor',
-      'Same major',
-      'None (different major)',
-      'unmatched-pad',
+  it('puts every partial in No match when the backend sends no percentages', () => {
+    expect(getMatchBreakdown(makeReport())).toEqual({
+      exact: 1,
+      samePatch: 0,
+      sameMinor: 0,
+      noMatch: 4,
+    });
+  });
+});
+
+describe('getMatchedPackagePercentage', () => {
+  it('counts exact + Patch version match + Minor version match as matched', () => {
+    // (1 + 1 + 1) / 5 = 60%
+    expect(getMatchedPackagePercentage(makeReport({ percentages: [javaPct] }))).toBe(60);
+  });
+
+  it('is 0 for an empty report', () => {
+    expect(
+      getMatchedPackagePercentage(
+        makeReport({ total: 0, exact_matches: 0, partial_matches: 0, unmatched: 0 }),
+      ),
+    ).toBe(0);
+  });
+});
+
+describe('getDonutData', () => {
+  it('returns Exact / Patch version match / Minor version match / No match in order', () => {
+    expect(getDonutData(makeReport({ percentages: [javaPct] }))).toEqual([
+      { x: 'Exact match', y: 1 },
+      { x: 'Patch version match', y: 1 },
+      { x: 'Minor version match', y: 1 },
+      { x: 'No match', y: 2 },
     ]);
-
-    // Colored span equals partial_matches; total equals the report total (alignment).
-    const colored = data.slice(1, 5).reduce((sum, d) => sum + d.y, 0);
-    expect(colored).toBe(3);
-    expect(data.reduce((sum, d) => sum + d.y, 0)).toBe(5);
-  });
-});
-
-describe('getInnerDonutColorScale', () => {
-  it('maps colors to data by index with transparent padding at both ends', () => {
-    const scale = getInnerDonutColorScale();
-    expect(scale).toHaveLength(6);
-    expect(scale[0]).toBe('transparent');
-    expect(scale[5]).toBe('transparent');
-  });
-});
-
-describe('getInnerDonutLabel', () => {
-  it('labels colored wedges and suppresses the padding tooltip', () => {
-    expect(getInnerDonutLabel({ datum: { x: 'Same minor', y: 2 } })).toBe('Same minor: 2 packages');
-    expect(getInnerDonutLabel({ datum: { x: 'exact-pad', y: 1 } })).toBeNull();
-    expect(getInnerDonutLabel({ datum: { x: 'unmatched-pad', y: 1 } })).toBeNull();
   });
 });

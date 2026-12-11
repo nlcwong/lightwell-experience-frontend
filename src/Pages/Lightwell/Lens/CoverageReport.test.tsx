@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CoverageReport from './CoverageReport';
+import { MATCH_STATUS_COLORS, PARTIAL_LEVEL_COLORS } from './charts/chartTheme';
 import { useCoverageReport } from './hooks/useCoverageReport';
 import {
   defaultCoverageReportItem,
@@ -34,11 +35,16 @@ jest.mock('Hooks/Lightwell/navigation/useLightwellRootPath', () => ({
 }));
 
 // Kit chart assemblies are tested in their own files; silence them here
+const mockDonut = jest.fn();
+
 jest.mock('kit/components/assemblies', () => {
   const actual = jest.requireActual('kit/components/assemblies');
   return {
     ...actual,
-    LwMetricsDonutChart: () => null,
+    LwMetricsDonutChart: (props: unknown) => {
+      mockDonut(props);
+      return null;
+    },
     LwMetricsStackChart: () => null,
   };
 });
@@ -88,6 +94,23 @@ describe('CoverageReport', () => {
     expect(screen.getByRole('button', { name: 'New analysis' })).toBeInTheDocument();
   });
 
+  it('colors each donut slice with the same color as its legend entry', () => {
+    renderCoverageReport();
+    const { data, colorScale } = mockDonut.mock.calls.at(-1)![0];
+    expect(data.map(({ x }: { x: string }) => x)).toEqual([
+      'Exact match',
+      'Patch version match',
+      'Minor version match',
+      'No match',
+    ]);
+    expect(colorScale).toEqual([
+      MATCH_STATUS_COLORS.exact,
+      PARTIAL_LEVEL_COLORS.patch,
+      PARTIAL_LEVEL_COLORS.minor,
+      MATCH_STATUS_COLORS.none,
+    ]);
+  });
+
   it('displays the match analysis title and manifest filename', () => {
     renderCoverageReport();
     expect(
@@ -105,11 +128,15 @@ describe('CoverageReport', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 4, name: '60' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 4, name: '15' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '9' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '6' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 4, name: '25' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 4, name: 'Package match' })).toBeInTheDocument();
     expect(screen.getByText('Exact match')).toBeInTheDocument();
-    expect(screen.getByText('Partial match')).toBeInTheDocument();
+    expect(screen.getAllByText('Patch version match').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Minor version match').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('No match').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Partial match')).not.toBeInTheDocument();
   });
 
   it.each([0, undefined])('hides the skipped-package warning for count %s', (skipped_entries) => {
@@ -186,54 +213,31 @@ describe('CoverageReport', () => {
     expect(paragraphs.some((p) => p.textContent?.includes('75 of 100 packages'))).toBe(true);
   });
 
-  it('omits the partial-match breakdown legend when the report has no percentages', () => {
-    renderCoverageReport();
-    // No inner-legend row without percentages (these are legend-only labels).
-    expect(screen.queryByText('Same patch')).not.toBeInTheDocument();
-    expect(screen.queryByText('Same minor')).not.toBeInTheDocument();
-    expect(screen.queryByText('Same major')).not.toBeInTheDocument();
-  });
-
-  it('shows the partial-match breakdown legend when percentages are present', () => {
+  it('counts partials as No match when the backend sends no percentages', () => {
     (useCoverageReport as jest.Mock).mockReturnValue({
       filename: 'test-sbom.json',
-      report: {
-        ...defaultCoverageReportItem,
-        ecosystem_coverage_percentages: [
-          { ecosystem: 'Java', exact: 60, major: 5, minor: 5, patch: 5, none: 5, no_coverage: 20 },
-          {
-            ecosystem: 'Python',
-            exact: 57,
-            major: 3,
-            minor: 3,
-            patch: 3,
-            none: 5,
-            no_coverage: 29,
-          },
-          {
-            ecosystem: 'JavaScript',
-            exact: 0,
-            major: 0,
-            minor: 0,
-            patch: 0,
-            none: 0,
-            no_coverage: 100,
-          },
-        ],
-      },
+      report: { ...defaultCoverageReportItem, ecosystem_coverage_percentages: undefined },
       isLoading: false,
       startOver: jest.fn(),
     });
 
     renderCoverageReport();
 
-    // Inner-legend card title + labels.
+    // exact 60 / 100 matched; 15 partial + 25 unmatched fold into No match.
     expect(
-      screen.getByRole('heading', { level: 4, name: 'Partial match breakdown' }),
+      screen.getByRole('heading', {
+        level: 3,
+        name: /60% of packages match the Lightwell Network catalog/,
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Same patch')).toBeInTheDocument();
-    expect(screen.getByText('Same minor')).toBeInTheDocument();
-    expect(screen.getByText('Same major')).toBeInTheDocument();
-    expect(screen.getByText('None (different major)')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '40' })).toBeInTheDocument();
+  });
+
+  it('no longer shows a partial-match breakdown card', () => {
+    renderCoverageReport();
+    expect(
+      screen.queryByRole('heading', { level: 4, name: 'Partial match breakdown' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Same major')).not.toBeInTheDocument();
   });
 });
